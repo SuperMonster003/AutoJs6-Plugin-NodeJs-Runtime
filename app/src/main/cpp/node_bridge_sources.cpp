@@ -8743,9 +8743,8 @@ std::string buildEmbeddedScriptExecutionSource(
     if(createEpub && methods.epub) modules.set("epub",createEpub(bridgeCall));
     const pluginFamily = createPluginFamily ? createPluginFamily(bridgeCall, SensorEmitter) : null;
     if(pluginFamily && methods.gallery) modules.set("gallery",pluginFamily.gallery);
-    // 3-Prism Camera P1.5: frames are recycled through this Worker's images module; close("pluginUi") ends the main execution (Q7 (a)).
-    if(createCamera && methods.camera) modules.set("camera",createCamera(bridgeCall,{recycle:image=>modules.has("images")?modules.get("images").recycle(image):bridgeCall("images","recycle",[image],{timeoutMs:5000,permissions:["image"]}),
-      exit:()=>{bridgeCall("autojs6:worker-module:system","exit",[]).catch(()=>{});}}));
+    // 3-Prism Camera P1.5: frames are recycled with camera.recycle under the camera grant (Q33 (a)); close("pluginUi") ends the main execution (Q7 (a)).
+    if(createCamera && methods.camera) modules.set("camera",createCamera(bridgeCall,{exit:()=>{bridgeCall("autojs6:worker-module:system","exit",[]).catch(()=>{});}}));
     // 3-Slate Studio P1.6: video / audio share one client and one MediaStudioError, as on the main thread.
     if(createMediaStudio && (methods.video || methods.audio)){
       const mediaStudio=createMediaStudio(bridgeCall);
@@ -24982,8 +24981,8 @@ std::string buildEmbeddedScriptExecutionSource(
   // host's `camera` bridge module: operations of an execution-owned client (open / start / poll / cancel / close) and
   // `frame(sessionId)`, the pull of the newest analysis frame. Codes, options and close reasons are Rhino's `camera`; a
   // frame handle is recycled when its callback returns (D11) and close("pluginUi") ends the script after the close
-  // listeners ran (Q7 (a)). hooks: `recycle(image)` releases a handle, `exit()` ends the script, `missing()` lists the
-  // grants the frame loop lacks (Bun, Q31).
+  // listeners ran (Q7 (a)). Frames and pictures are freed with the module's own `recycle(image)` (host 6641, Q31 (b) /
+  // Q33 (a)), so the camera grant alone is enough. hooks: `exit()` ends the script.
   function __autojs6_create_camera(call, hooks = {}) {
     let opening = null, generation = 0, pumping = false, wake = null;
     const records = new Map();
@@ -25023,8 +25022,11 @@ std::string buildEmbeddedScriptExecutionSource(
       if (!keepAlive) timer?.unref?.();
       wake = () => { clearTimeout(timer); resolve(); };
     });
-    const release = image => Promise.resolve().then(() => hooks.recycle ? hooks.recycle(image) :
-      call("images", "recycle", [image], {timeoutMs: 5000, permissions: ["image"]})).catch(() => {});
+    const recycle = image => Promise.resolve().then(() => {
+      if (!image || typeof image !== "object") throw invalid("recycle: an image handle is required");
+      return call("camera", "recycle", [image], {timeoutMs: 5000, permissions: ["camera"]});
+    }).catch(error => { throw failure(error); });
+    const release = image => recycle(image).catch(() => {});
     const handle = image => image && typeof image === "object" ? Object.freeze(image) : null;
     async function client() {
       if (!opening) {
@@ -25206,12 +25208,6 @@ std::string buildEmbeddedScriptExecutionSource(
           const first = args[0], callback = typeof first === "function" ? first : null;
           if (!callback && args.length === 2 && first !== undefined && first !== null)
             return Promise.reject(invalid("analyze: callback must be a function, got " + typeof first));
-          const missing = hooks.missing?.() || [];
-          if (missing.length) {
-            const error = new CameraError("analyze recycles every frame and needs the " + missing.join(" or ") + " grant", "NOT_GRANTED", {reason: "grant"});
-            error.missingCapabilities = [...missing];
-            return Promise.reject(error);
-          }
           let parsed;
           try { parsed = options(callback || args.length === 2 ? args[1] : first, "analyze"); } catch (error) { return Promise.reject(error); }
           return enqueue(async () => {
@@ -25274,7 +25270,9 @@ std::string buildEmbeddedScriptExecutionSource(
       requestPermission: callOptions => start("requestPermission", [], callOptions),
       capture: (captureOptions, callOptions) => Promise.resolve().then(() => start("capture", [options(captureOptions, "capture")], callOptions)).then(handle),
       captureAsync: (captureOptions, callOptions) => api.capture(captureOptions, callOptions),
-      open: (openOptions, callOptions) => Promise.resolve().then(() => start("openSession", [options(openOptions, "open")], callOptions, "open"))
+      open: (openOptions, callOptions) => Promise.resolve().then(() => start("openSession", [options(openOptions, "open")], callOptions, "open")),
+      // A picture of capture is the script's to free; idempotent, true once the handle is gone.
+      recycle
     };
     return Object.freeze(api);
   }
@@ -25282,10 +25280,7 @@ std::string buildEmbeddedScriptExecutionSource(
 
   let __autojs6_camera_cache = null;
   function __autojs6_limited_camera() {
-    return __autojs6_camera_cache ||= __autojs6_create_camera(__autojs6_call_autojs, {
-      recycle: image => __autojs6_limited_image("images").recycle(image),
-      exit: () => __autojs6_limited_system().system.exit()
-    });
+    return __autojs6_camera_cache ||= __autojs6_create_camera(__autojs6_call_autojs, {exit: () => __autojs6_limited_system().system.exit()});
   }
 
   // Shared media studio facade (3-Slate Studio P1.6, board Q22 (B) / Q30 (A)). Node main threads, Workers and Bun share it

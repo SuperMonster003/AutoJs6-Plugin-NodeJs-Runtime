@@ -2,7 +2,6 @@
 
 // Continuous camera frames through the 3-Prism Camera plugin (1.0.0+, host 6.8.1+), then one picture.
 const camera = require("camera");
-const image = require("image");
 
 const SECONDS = 10;
 const RESOLUTION = "640x480";
@@ -39,10 +38,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const fps = frames > 1 ? Math.round((frames - 1) * 10000 / (last - first)) / 10 : 0;
   console.log("camera.frames=" + JSON.stringify({ resolution: RESOLUTION, seconds: SECONDS, frames, fps, dropped: session.dropped, size }));
 
-  // A picture is the script's to recycle.
+  // A picture is the script's to recycle; camera.recycle needs only the camera capability.
   const picture = await session.capture();
   console.log("camera.capture=" + (picture ? picture.width + "x" + picture.height : "null"));
-  if (picture) await image.recycle(picture);
+  if (picture) console.log("camera.recycle=" + await camera.recycle(picture));
   await session.close();
   await closed;
   if (frames === 0 || !picture) throw new Error("No frame or no picture.");

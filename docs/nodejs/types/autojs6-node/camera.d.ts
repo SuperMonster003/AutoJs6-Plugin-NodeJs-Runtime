@@ -19,12 +19,18 @@ declare module "camera" {
         /**
          * One picture. Without `ui` the plugin takes it in the background (with the camera of an open session of this
          * script when there is one); `ui: true` opens the plugin's viewfinder and answers null when the user leaves it.
-         * The script recycles the image.
+         * The script recycles the image with `recycle`.
          */
         capture(options?: ModuleCaptureOptions | null, callOptions?: CallOptions): Promise<AutoJs6Node.ImageHandle | null>;
         captureAsync(options?: ModuleCaptureOptions | null, callOptions?: CallOptions): Promise<AutoJs6Node.ImageHandle | null>;
         /** Opens a camera session; it lasts until `close()`, the end of the execution or the plugin closes it. */
         open(options?: OpenOptions | null, callOptions?: CallOptions): Promise<CameraSession>;
+        /**
+         * Frees a picture of `capture` (module or session) with the camera capability alone (host 6.8.1, build 6641 or
+         * later); analysis frames are recycled by the module. Idempotent: a handle recycled before answers true as well.
+         * Other images reject with INVALID_ARGUMENT; free them with `images.recycle`.
+         */
+        recycle(image: AutoJs6Node.ImageHandle): Promise<boolean>;
     }
 
         type ErrorCode =

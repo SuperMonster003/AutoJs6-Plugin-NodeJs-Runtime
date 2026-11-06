@@ -120,7 +120,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `ui.overlay` | show, update, drainEvents, close, closeAll, hasPermission, openPermissionSettings | 需 SYSTEM_ALERT_WINDOW; 真实窗口、属性更新、拖动、推送与退出清理 |
 | `package_manager` / `npm` | 字符串/字符串数组 install/update/remove 通过随包 npm 在工作区运行, 支持 registry 下载与生命周期脚本; npm.cli/exec/runScript/pack 提供原生命令行; 对象请求及 list/verify/prune/plan* 保留宿主本地库兼容路径 | 设备未内置 node-gyp/NDK; 下载后文件的执行由 Android 裁决 |
 | `gallery` | open, start, poll, cancel, close (操作 pick, view, viewAsync, view.close, edit, convert, isAvailable) | 需 3-Maple Image 3.4.0 或以上; 插件缺失时 GalleryError 为 PLUGIN_UNAVAILABLE |
-| `camera` | open, start, poll, cancel, close, frame (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图) |
+| `camera` | open, start, poll, cancel, close, frame, recycle (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图); recycle 只凭 camera 能力回收本模块的帧与照片 (Q33 (a)) |
 | `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频" |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
 
@@ -234,10 +234,11 @@ await console.hide();
 
 ## 相机 (2026-11-06, 3-Prism Camera P1.5)
 
-`camera` / `autojs6:camera` (附录 D Q21 (a)), 以及 `$autojs.camera` 与 `autojs6:compat` 的 camera, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.camera` 共用同一门面. 声明 `camera` 能力; 帧与照片的图片句柄由门面经 `images.recycle` 回收, 另需 `image`.
+`camera` / `autojs6:camera` (附录 D Q21 (a)), 以及 `$autojs.camera` 与 `autojs6:compat` 的 camera, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.camera` 共用同一门面. 只需声明 `camera` 能力: 帧与照片的图片句柄经宿主桥 CAMERA 域的 `recycle` 回收 (宿主构建 6641 起, 附录 D Q31 (b) / Q33 (a)), 不需要 `image`.
 
-- 模块: isAvailable / capabilities / list / requestPermission / capture (captureAsync) / open, 全部返回 Promise; 选项, 错误码 (CameraError 的 code 与 details) 与关闭原因同 Rhino 的 camera. 没有默认期限 (授权与取景器等待用户), callOptions 的 signal / timeoutMs 可结束等待, 此时 code 为 CANCELLED 或 TIMEOUT.
-- 会话: open 得到 CameraSession, 控制方法 (torch, flashMode, zoom, zoomLinear, exposure, focusAt, state, capture, close) 返回 Promise. `analyze(callback?, options?)` 启动分析并在本线程循环拉帧: 回调收到 (image, meta), 图片在回调 (或它返回的 Promise) 结束后回收 (D11); 回调未结束期间到达的帧互相替换, 计入 `dropped` 与 `dropped` 事件. 事件 frame / dropped / error / close 在 await 之后添加也能收到其后的事件.
+- 模块: isAvailable / capabilities / list / requestPermission / capture (captureAsync) / open / recycle, 全部返回 Promise; 选项, 错误码 (CameraError 的 code 与 details) 与关闭原因同 Rhino 的 camera. 没有默认期限 (授权与取景器等待用户), callOptions 的 signal / timeoutMs 可结束等待, 此时 code 为 CANCELLED 或 TIMEOUT.
+- 照片 (模块或会话的 capture) 由脚本用 `camera.recycle(image)` 回收, 结果为 true; 幂等, 已回收的句柄也返回 true; 其他模块的图片与非句柄值以 INVALID_ARGUMENT reject (其他图片用 `images.recycle`). 未回收的照片在执行结束时清理.
+- 会话: open 得到 CameraSession, 控制方法 (torch, flashMode, zoom, zoomLinear, exposure, focusAt, state, capture, close) 返回 Promise. `analyze(callback?, options?)` 启动分析并在本线程循环拉帧: 回调收到 (image, meta), 图片在回调 (或它返回的 Promise) 结束后由门面回收 (D11, 回收失败不中断循环); 回调未结束期间到达的帧互相替换, 计入 `dropped` 与 `dropped` 事件. 事件 frame / dropped / error / close 在 await 之后添加也能收到其后的事件.
 - 关闭: close() 幂等, 原因为 script; 插件关闭时 close 事件带 host / pluginUi / cameraDisconnected / policy / error. pluginUi (用户在插件界面接管相机) 在 close 监听器运行后结束本次执行 (Q7). 只有空闲会话时不阻止执行结束; 执行结束或 Worker 退出关闭它打开的会话.
 - 预览需要视图, 运行时没有, preview / stopPreview 以 UNSUPPORTED reject.
 

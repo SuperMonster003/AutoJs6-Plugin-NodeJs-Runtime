@@ -4140,6 +4140,13 @@
         ]
       },
       {
+        "module": "camera",
+        "method": "recycle",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
         "module": "media_studio",
         "method": "open",
         "requiredCapabilities": []

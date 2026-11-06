@@ -18,11 +18,12 @@ fs.writeFileSync(preloadPath, facade + `\n(${preload})(require,${constructor},()
 test('CJS, ESM and nested Workers pull camera frames and close their clients without closing the parent', async () => {
   const clients = new Map([['parent', []]]), recycled = [], frames = new Map(); let next = 0;
   const config = {preloadPath, entryUrl: pathToFileURL(path.join(directory, 'entry.cjs')).href, gatedBuiltins: [], moduleSources: {}, typeScriptSources: {}, resourceLimits: {},
-    hostModuleMethods: {camera: ['CameraError', 'isAvailable', 'capabilities', 'list', 'requestPermission', 'capture', 'captureAsync', 'open']}};
+    hostModuleMethods: {camera: ['CameraError', 'isAvailable', 'capabilities', 'list', 'requestPermission', 'capture', 'captureAsync', 'open', 'recycle']}};
   const reply = (client, id, value) => clients.get(client).push({id, data: Buffer.from(JSON.stringify({type: 'resolve', value})).toString('base64'), last: true});
-  const Worker = createWorker(require, () => config, async (module, method, args) => {
-    if (module === 'images') { assert.equal(method, 'recycle'); recycled.push(args[0].id); return true; }
-    assert.equal(module, 'camera');
+  const Worker = createWorker(require, () => config, async (module, method, args, options) => {
+    // Q33 (a): frames and pictures go back through camera.recycle under the camera grant, never through images.
+    assert.equal(module, 'camera'); assert.deepEqual(options.permissions, ['camera']);
+    if (method === 'recycle') { assert.equal(args.length, 1); recycled.push(args[0].id); return true; }
     if (method === 'open') { const id = 'worker-' + ++next; clients.set(id, []); return {id}; }
     if (method === 'close') return clients.delete(args[0]);
     if (method === 'frame') {
@@ -34,7 +35,7 @@ test('CJS, ESM and nested Workers pull camera frames and close their clients wit
       if (name === 'openSession') {
         frames.set(id, [1, 2, 3].map(seq => ({image: {id: 'image-' + id + '-' + seq, __autojs6ImageHandle: true, width: 640, height: 480}, meta: {seq, dropped: 0}})));
         reply(client, id, {id, holder: client});
-      } else reply(client, id, name === 'isAvailable' ? client : true);
+      } else reply(client, id, name === 'isAvailable' ? client : name === 'session.capture' ? {id: 'picture-' + id, __autojs6ImageHandle: true, width: 4000, height: 3000} : true);
       return {id};
     }
     if (method === 'poll') { const queued = clients.get(args[0]), found = queued.filter(x => args[1].includes(x.id)); clients.set(args[0], queued.filter(x => !found.includes(x))); return found; }
@@ -42,7 +43,8 @@ test('CJS, ESM and nested Workers pull camera frames and close their clients wit
   });
   const body = "const client=await camera.isAvailable(),session=await camera.open({resolution:'640x480'}),seen=[];" +
     "await new Promise(resolve=>session.analyze((image,meta)=>{seen.push(image.width+':'+meta.seq);if(seen.length===3)resolve();}));" +
-    "await session.stopAnalysis();parentPort.postMessage({client,holder:session.holder,seen});setInterval(()=>{},1000);";
+    "await session.stopAnalysis();const picture=await session.capture(),freed=await camera.recycle(picture);" +
+    "parentPort.postMessage({client,holder:session.holder,seen,picture:picture.id,freed});setInterval(()=>{},1000);";
   const cjs = "const {parentPort}=require('node:worker_threads'),camera=require('camera');(async()=>{" + body + '})();';
   const esm = "import {parentPort} from 'node:worker_threads';import camera from 'autojs6:camera';" + body;
   const nested = "const {parentPort,Worker}=require('node:worker_threads');const child=new Worker(" + JSON.stringify(cjs) + ",{eval:true});child.on('message',v=>parentPort.postMessage(v));child.on('error',e=>{throw e;});";
@@ -51,9 +53,10 @@ test('CJS, ESM and nested Workers pull camera frames and close their clients wit
     const worker = new Worker(entry, {execArgv: [], ...options});
     const result = await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject); });
     assert.deepEqual(result.seen, ['640:1', '640:2', '640:3']); assert.equal(result.holder, result.client);
-    assert(clients.has(result.client));
-    for (let n = 0; n < 100 && recycled.length !== 3; n++) await new Promise(resolve => setTimeout(resolve, 10));
-    assert.equal(recycled.length, 3, 'the Worker recycles its frames through images.recycle');
+    assert(clients.has(result.client)); assert.equal(result.freed, true);
+    for (let n = 0; n < 100 && recycled.length !== 4; n++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(recycled.length, 4, 'the Worker recycles its three frames and its picture through camera.recycle');
+    assert.equal(recycled.filter(id => id.startsWith('image-')).length, 3); assert(recycled.includes(result.picture));
     await worker.terminate();
     for (let n = 0; n < 100 && clients.size !== 1; n++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.deepEqual([...clients.keys()], ['parent']);

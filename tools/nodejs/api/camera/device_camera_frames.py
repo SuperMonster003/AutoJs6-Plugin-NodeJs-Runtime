@@ -3,26 +3,32 @@
 (samples/camera-frames.bun.js of the sibling Bun checkout) on a device, against 3-Prism Camera (roadmap item after P1.5,
 appendix D Q21 (a) / Q4).
 
-Usage: py -3 tools/nodejs/api/camera/device_camera_frames.py SERIAL [--runtimes rhino,node,bun] [--runs sample,480p,720p]
-       [--bun-repo ../AutoJs6-Plugin-Bun-Runtime]
+Usage: py -3 tools/nodejs/api/camera/device_camera_frames.py SERIAL [--runtimes rhino,node,node-worker,bun]
+       [--runs sample,480p,720p] [--heap] [--bun-repo ../AutoJs6-Plugin-Bun-Runtime]
 
 - sample: the sample as shipped (640x480, 10 s); 480p / 720p: the same script with SECONDS = 30 and RESOLUTION 640x480
   or 1280x720 (the throughput measurement). The runtime rhino is the comparison: the same frame loop in a plain AutoJs6
-  script, without the bridge and without a picture. Every run brings the host launcher activity to the front first, starts the
-  script through RunIntentActivity and reads its console lines (GlobalConsole logcat; not usable on OPD2413, which drops
-  console lines).
-- The host must be a build with the camera bridge (versionCode >= 6641) and 3-Prism Camera must be installed with its
-  camera permission granted: no dialog is answered here. A Bun run turns on the host's Bun grants camera.control and
-  image.process with a host script (host preferences, as the host's tools/api-coverage/device_bun_js_tools.py grant
-  phase does) and restores their previous values afterwards.
-- One line per run: PASS / FAIL, runtime, resolution, seconds, frames, fps, dropped, frame size, picture size, close
-  reason. Pushed files are removed after each run.
+  script, without the bridge and without a picture. node-worker runs the Node sample inside a Worker of a small main.cjs
+  that relays its console lines. Every run brings the host launcher activity to the front first, starts the script through
+  RunIntentActivity and reads its console lines (GlobalConsole logcat; not usable on OPD2413, which drops console lines).
+- The host must be a build with the camera bridge and camera.recycle (versionCode >= 6641) and 3-Prism Camera must be
+  installed with its camera permission granted: no dialog is answered here. The Node project declares the camera
+  capability only. A Bun run grants camera.control and denies image.process / image.files with a host script (host
+  preferences, as the host's tools/api-coverage/device_bun_js_tools.py grant phase does) and restores their previous
+  values afterwards, so frames and the picture are recycled through camera.recycle alone (appendix D Q31 (b) / Q33 (a)).
+- --heap samples the host's native heap every 3 s while the script runs: frames that were not recycled would stay in the
+  host until the execution ends (640x480 ARGB is 1.2 MB a frame), so a flat heap shows that they were freed.
+- One line per run: PASS / FAIL, runtime, resolution, seconds, frames, fps, dropped, frame size, picture size, picture
+  recycle, close reason (and the heap line with --heap). Pushed files are removed after each run.
 
 zh-CN: 在设备上运行 Node 与 Bun 的 camera-frames 样例 (Q21 (a) / Q4 的吞吐实测). sample 为原样样例 (640x480, 10 秒), 480p / 720p
-为同一脚本改成 30 秒与对应分辨率; rhino 为对照 (普通 AutoJs6 脚本的同样帧循环, 不经桥接, 不拍照). 宿主须 >= 6641, 插件须已安装并已获相机权限 (不代答对话框); Bun 运行前经宿主脚本打开 camera.control 与
-image.process 授权, 结束后恢复原值. 每次运行输出一行结果.
+为同一脚本改成 30 秒与对应分辨率; rhino 为对照 (普通 AutoJs6 脚本的同样帧循环, 不经桥接, 不拍照); node-worker 在 Worker 里运行
+Node 样例. 宿主须 >= 6641, 插件须已安装并已获相机权限 (不代答对话框); Node 项目只声明 camera 能力, Bun 运行前经宿主脚本打开
+camera.control 并关闭 image.process / image.files, 结束后恢复原值 (Q31 (b) / Q33 (a)). --heap 每 3 秒采样宿主 native heap,
+平稳即帧已回收. 每次运行输出一行结果.
 """
 import argparse
+import json
 import pathlib
 import re
 import subprocess
@@ -41,7 +47,8 @@ RUN_ACTIVITY = "org.autojs.autojs.external.open.RunIntentActivity"
 DEVICE_DIR = "/sdcard/Download/aj6-camera-frames"
 MIN_HOST = 6641
 RUNS = {"sample": (None, None), "480p": (30, "640x480"), "720p": (30, "1280x720")}
-GRANTS = ["camera.control", "image.process"]
+# Bun grants of a run: camera.control alone, the image grants denied (Q33 (a)).
+GRANTS = {"camera.control": "true", "image.process": "false", "image.files": "false"}
 PREFIX = re.compile(r"^\d\d:\d\d:\d\d\.\d{3}/[A-Z]: ")
 
 # The baseline of --runtimes rhino: the host's camera module in a plain AutoJs6 script, the same frame loop without the
@@ -61,6 +68,19 @@ setTimeout(() => {
     session.close();
     setTimeout(() => console.log('sample.camera-frames=PASS'), 500);
 }, SECONDS * 1000);
+"""
+
+# node-worker: main.cjs runs the sample in a Worker and prints the lines it relays (the Worker's console is not the host's).
+WORKER_MAIN = """"nodejs";
+const { Worker } = require("node:worker_threads");
+const worker = new Worker(AJ6_SOURCE, { eval: true });
+worker.on("message", line => console.log(String(line)));
+worker.on("error", error => { console.error("Error: " + (error && error.stack || error)); process.exitCode = 1; });
+worker.on("exit", code => { if (code) process.exitCode = code; });
+"""
+WORKER_CONSOLE = """const { parentPort: __aj6Port } = require("node:worker_threads");
+console.log = (...args) => __aj6Port.postMessage(args.join(" "));
+console.error = (...args) => __aj6Port.postMessage(args.map(x => x && x.stack || x).join(" "));
 """
 
 GRANT_JS = """
@@ -96,6 +116,29 @@ def front(serial):
         time.sleep(4)
 
 
+class Heap(threading.Thread):
+    """Samples the host's native heap (KB, dumpsys meminfo) every 3 s until stopped."""
+
+    def __init__(self, serial):
+        super().__init__(daemon=True)
+        self.serial, self.samples, self.stop = serial, [], threading.Event()
+
+    def run(self):
+        while not self.stop.wait(3):
+            found = re.search(r"Native Heap:\s+(\d+)", shell(self.serial, "dumpsys meminfo " + HOST))
+            if found:
+                self.samples.append(int(found.group(1)))
+
+    def line(self, runtime, label):
+        s = self.samples
+        if not s:
+            return "INFO heap runtime=%s run=%s samples=0" % (runtime, label)
+        # The second half against the first: frames that were not recycled would make it grow by about 1.2 MB a frame.
+        half = s[len(s) // 2:] or s
+        return "INFO heap runtime=%s run=%s nativeHeapKB first=%d min=%d max=%d last=%d secondHalfMax=%d samples=%d" % (
+            runtime, label, s[0], min(s), max(s), s[-1], max(half), len(s))
+
+
 class Console:
     """Collects the GlobalConsole lines of one run until [done] matches a line or the wait ends."""
 
@@ -119,8 +162,9 @@ class Console:
         self.process.kill()
 
 
-def run(serial, files, main, wait, done):
-    """Pushes [files] (name to text) into a fresh device directory, runs [main] and returns the console lines."""
+def run(serial, files, main, wait, done, heap=None):
+    """Pushes [files] (name to text) into a fresh device directory, runs [main] and returns the console lines; [heap] (a
+    Heap) samples while the script runs."""
     local = HERE / "__pycache__"
     local.mkdir(exist_ok=True)
     shell(serial, "rm -rf '%s'; mkdir -p '%s'" % (DEVICE_DIR, DEVICE_DIR))
@@ -136,8 +180,13 @@ def run(serial, files, main, wait, done):
     try:
         time.sleep(0.5)
         adb(serial, "shell", "am", "start", "-n", "%s/%s" % (HOST, RUN_ACTIVITY), "-e", "path", "%s/%s" % (DEVICE_DIR, main), check=True)
+        if heap:
+            heap.start()
         console.finished.wait(wait)
     finally:
+        if heap:
+            heap.stop.set()
+            heap.join(10)
         console.close()
         shell(serial, "rm -rf '%s'" % DEVICE_DIR)
     return console.lines
@@ -173,7 +222,7 @@ def summarize(runtime, label, lines):
     passed = any(line == "sample.camera-frames=PASS" for line in lines)
     frames = value("camera.frames")
     parts = ["runtime=" + runtime, "run=" + label, "frames=" + (frames or "-"), "capture=" + (value("camera.capture") or "-"),
-             "close=" + (value("camera.close") or "-")]
+             "recycle=" + (value("camera.recycle") or "-"), "close=" + (value("camera.close") or "-")]
     if not passed:
         errors = [line for line in lines if "Error" in line or line.startswith("camera.error=")][:3]
         parts.append("lines=%d last=%s" % (len(lines), " | ".join(errors or lines[-3:])[:600]))
@@ -186,6 +235,7 @@ def main():
     parser.add_argument("serial")
     parser.add_argument("--runtimes", default="node,bun")
     parser.add_argument("--runs", default="sample,480p,720p")
+    parser.add_argument("--heap", action="store_true", help="sample the host's native heap during each run")
     parser.add_argument("--bun-repo", type=pathlib.Path, default=NODE_REPO.parent / "AutoJs6-Plugin-Bun-Runtime")
     args = parser.parse_args()
     serial = args.serial
@@ -206,22 +256,28 @@ def main():
         saved = {}
         try:
             if runtime == "bun":
-                for name in GRANTS:
-                    saved[name] = set_grant(serial, name, "true")
+                for name, value in GRANTS.items():
+                    saved[name] = set_grant(serial, name, value)
             for label in labels:
                 seconds, resolution = RUNS[label]
                 wait = (seconds or 10) + 60
-                if runtime == "node":
+                heap = Heap(serial) if args.heap else None
+                if runtime in ("node", "node-worker"):
                     files = {name: (node_dir / name).read_text(encoding="utf-8") for name in ("project.json", "package.json")}
-                    files["main.cjs"] = configure((node_dir / "main.cjs").read_text(encoding="utf-8"), seconds, resolution)
-                    lines = run(serial, files, "main.cjs", wait, done)
+                    source = configure((node_dir / "main.cjs").read_text(encoding="utf-8"), seconds, resolution)
+                    if runtime == "node-worker":
+                        source = WORKER_MAIN.replace("AJ6_SOURCE", json.dumps(WORKER_CONSOLE + source))
+                    files["main.cjs"] = source
+                    lines = run(serial, files, "main.cjs", wait, done, heap)
                 elif runtime == "rhino":
                     lines = run(serial, {"camera_frames_rhino.js": configure(RHINO_JS, seconds or 10, resolution or "640x480")},
-                                "camera_frames_rhino.js", wait, done)
+                                "camera_frames_rhino.js", wait, done, heap)
                 else:
                     source = (args.bun_repo / "samples" / "camera-frames.bun.js").read_text(encoding="utf-8")
-                    lines = run(serial, {"camera_frames_bun.js": configure(source, seconds, resolution)}, "camera_frames_bun.js", wait, done)
+                    lines = run(serial, {"camera_frames_bun.js": configure(source, seconds, resolution)}, "camera_frames_bun.js", wait, done, heap)
                 failures += not summarize(runtime, label, lines)
+                if heap:
+                    print(heap.line(runtime, label), flush=True)
         finally:
             for name, value in saved.items():
                 set_grant(serial, name, value)

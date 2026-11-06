@@ -30,6 +30,13 @@ function fixture(hook, hooks = {}, create = factory) {
       if (hook?.frame) { const answer = await hook.frame(session); if (answer !== undefined) return answer; }
       return session.analyzing && session.frames.length ? session.frames.shift() : null;
     }
+    // camera.recycle (host 6641, Q31 (b) / Q33 (a)): the camera grant alone frees a frame or picture of this bridge.
+    if (method === 'recycle') {
+      assert.equal(args.length, 1); assert.equal(options.timeoutMs, 5000);
+      if (hook?.recycle) { const answer = await hook.recycle(args[0]); if (answer !== undefined) return answer; }
+      recycled.push(args[0].id);
+      return true;
+    }
     assert(clients.has(args[0]), 'closed client');
     if (method === 'poll') {
       if (hook?.poll) await hook.poll(args);
@@ -62,7 +69,7 @@ function fixture(hook, hooks = {}, create = factory) {
     else reply('resolve', name === 'capabilities' ? {contractVersion: 1, features: ['analysis', 'capture']} : true);
     return {id};
   };
-  const camera = create(native, {recycle: value => { recycled.push(value.id); }, exit: () => { exits.push(true); }, ...hooks});
+  const camera = create(native, {exit: () => { exits.push(true); }, ...hooks});
   const frame = (session, seq, dropped = 0) => session.frames.push({image: image(), meta: {seq, width: 640, height: 480, rotationDegrees: 90, upright: true, mirrored: false, timestamp: seq * 33, facing: 'back', dropped}});
   return {camera, clients, calls, sessions, recycled, exits, send, frame, started: name => calls.filter(x => x.method === 'start' && x.args[1] === name)};
 }
@@ -83,7 +90,7 @@ test('module operations reassemble fragments and answer frozen image handles', a
   assert.deepEqual(f.started('capture')[1].args[2], [null]);
   assert.equal(f.calls.filter(x => x.method === 'open').length, 1);
   assert.equal(f.calls.find(x => x.method === 'start').options.timeoutMs, 10000);
-  assert.deepEqual(Object.keys(f.camera).sort(), ['CameraError', 'capabilities', 'capture', 'captureAsync', 'isAvailable', 'list', 'open', 'requestPermission']);
+  assert.deepEqual(Object.keys(f.camera).sort(), ['CameraError', 'capabilities', 'capture', 'captureAsync', 'isAvailable', 'list', 'open', 'recycle', 'requestPermission']);
   assert(Object.isFrozen(f.camera));
 });
 
@@ -234,12 +241,27 @@ test('frame failures stop the analysis with an error event, a closed session sto
   failing = null; await session.close();
 });
 
-test('Bun without an image grant gets NOT_GRANTED before the analysis starts', async () => {
-  const f = fixture(null, {missing: () => ['image.process']});
-  const session = await f.camera.open();
-  await assert.rejects(session.analyze(() => {}), {name: 'CameraError', code: 'NOT_GRANTED', missingCapabilities: ['image.process']});
-  assert.equal(f.started('session.analyze').length, 0);
+test('camera.recycle frees pictures under the camera grant alone, a failed frame recycle does not stop the loop', async () => {
+  let refuse = true;
+  const f = fixture({recycle: image => {
+    if (refuse && image.id === 'image-x') throw Object.assign(new Error('camera.recycle only frees the camera frames and pictures of this execution'), {code: 'ERR_AUTOJS6_CAMERA_INVALID_ARGUMENT'});
+  }});
+  const picture = await f.camera.capture();
+  assert.equal(await f.camera.recycle(picture), true);
+  assert.deepEqual(f.recycled, [picture.id]);
+  await assert.rejects(f.camera.recycle({id: 'image-x', __autojs6ImageHandle: true}), {name: 'CameraError', code: 'INVALID_ARGUMENT'});
+  for (const value of [undefined, null, 'image-1', 7]) await assert.rejects(f.camera.recycle(value), {name: 'CameraError', code: 'INVALID_ARGUMENT'});
+  assert.equal(f.calls.filter(x => x.method === 'recycle').length, 2, 'invalid values never reach the host');
+  const session = await f.camera.open(), host = [...f.sessions.values()][0];
+  host.frames.push({image: {id: 'image-x', __autojs6ImageHandle: true, width: 640, height: 480}, meta: {seq: 1, dropped: 0}});
+  f.frame(host, 2);
+  const seen = [];
+  await session.analyze((image, meta) => { seen.push(meta.seq); });
+  await until(() => seen.length === 2 && f.recycled.length === 2, 'frames');
+  assert.deepEqual(seen, [1, 2]);
+  refuse = false;
   await session.close();
+  assert(f.calls.every(x => x.module === 'camera' && x.options.permissions.length === 1 && x.options.permissions[0] === 'camera'));
 });
 
 test('a failed poll rejects waiting operations, ends sessions with error and opens a new client', async () => {
@@ -269,7 +291,7 @@ test('an idle open session lets the script end, a running analysis keeps it aliv
       if (method === 'frame') return null;
       return true;
     };
-    const camera = factory(call, {recycle() {}});`;
+    const camera = factory(call);`;
   const directory = path.resolve(__dirname, '../../../build/camera-tests'); fs.mkdirSync(directory, {recursive: true});
   const run = (name, body) => {
     const file = path.join(directory, name + '.js');
@@ -285,6 +307,8 @@ test('an idle open session lets the script end, a running analysis keeps it aliv
 test('the camera module is wired into the Node tables, Workers and the capability catalog', () => {
   assert(source.includes('camera:Object.keys(__autojs6_create_camera(()=>{})),'));
   assert(source.includes('if(createCamera && methods.camera) modules.set("camera",createCamera(bridgeCall,'));
+  // Q33 (a): Node frees frames and pictures with camera.recycle like Bun, so the facade no longer goes through images.
+  for (const gone of ['"images"', 'hooks.recycle', 'hooks.missing', 'NOT_GRANTED']) assert.equal(facade.includes(gone), false, gone);
   assert(source.includes('message.module==="camera" && message.method==="open"'));
   assert(source.includes('if (moduleName === "camera") return ["camera"];'));
   assert.equal(source.split('camera: __autojs6_limited_camera(),').length - 1, 2);
@@ -292,7 +316,7 @@ test('the camera module is wired into the Node tables, Workers and the capabilit
   const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../app/src/main/assets/nodejs/node-capability-catalog.json'), 'utf8'));
   assert(catalog.bridge.modules.some(x => x.id === 'camera'));
   const operations = catalog.bridge.operations.filter(x => x.module === 'camera').map(x => x.method).sort();
-  assert.deepEqual(operations, ['cancel', 'close', 'frame', 'open', 'poll', 'start']);
+  assert.deepEqual(operations, ['cancel', 'close', 'frame', 'open', 'poll', 'recycle', 'start']);
   const types = fs.readFileSync(path.join(__dirname, '../../../docs/nodejs/types/autojs6-node/camera.d.ts'), 'utf8');
-  for (const member of Object.keys(factory(() => {}))) assert(types.includes(member), member);
+  for (const member of Object.keys(factory(() => {}))) assert(types.includes(member === 'CameraError' ? member : member + '('), member);
 });
