@@ -8445,6 +8445,8 @@ std::string buildEmbeddedScriptExecutionSource(
         const closeBatchRename=id=>invoke("batch_rename","close",[id],{permissions:["batch_rename"]}).catch(()=>{});
         const cameraClients=new Set();
         const closeCamera=id=>invoke("camera","close",[id],{permissions:["camera"]}).catch(()=>{});
+        const mediaStudioClients=new Set();
+        const closeMediaStudio=id=>invoke("media_studio","close",[id],{permissions:[]}).catch(()=>{});
         const speechClients=new Set();
         const closeSpeech=id=>invoke("speech","close",[id],{permissions:["speech"]}).catch(()=>{});
         const ttsClients=new Set();
@@ -8495,6 +8497,7 @@ std::string buildEmbeddedScriptExecutionSource(
           for(const id of galleryClients)closeGallery(id);galleryClients.clear();
           for(const id of batchRenameClients)closeBatchRename(id);batchRenameClients.clear();
           for(const id of cameraClients)closeCamera(id);cameraClients.clear();
+          for(const id of mediaStudioClients)closeMediaStudio(id);mediaStudioClients.clear();
           for(const id of speechClients)closeSpeech(id);speechClients.clear();
           for(const id of ttsClients)closeTts(id);ttsClients.clear();
           for(const id of javaObjects)closeJava(id);javaObjects.clear();
@@ -8546,6 +8549,7 @@ std::string buildEmbeddedScriptExecutionSource(
             const createsGallery=message.module==="gallery" && message.method==="open";
             const createsBatchRename=message.module==="batch_rename" && message.method==="open";
             const createsCamera=message.module==="camera" && message.method==="open";
+            const createsMediaStudio=message.module==="media_studio" && message.method==="open";
             const createsSpeech=message.module==="speech" && message.method==="open";
             const createsTts=message.module==="tts" && message.method==="open";
             const createsAndroid=message.module==="android" && ["createPaint","createColorStateList"].includes(message.method);
@@ -8561,7 +8565,7 @@ std::string buildEmbeddedScriptExecutionSource(
             const createsWebRequest = ["configureWebClient", "chooseFiles", "beginWebEvaluation", "beginAsyncWebEvaluation", "enableDisplayCapture", "startBackgroundRecording", "stopBackgroundRecording", "subscribeViewEvents"].includes(webOperation);
             // Keep the bounded creation reply deliverable so an exited Worker can close its late window.
             const value = await invoke(message.module, message.method, message.args,
-              { ...message.options, signal: createsAgent || createsAi || createsFlow || createsMail || createsEpub || createsGallery || createsBatchRename || createsCamera || createsSpeech || createsTts || message.module === "java" || createsAndroid || createsTask || keepsAwake || createsHostEvent || createsNotification || createsShell || createsSensor || createsDatabase || createsWindow || createsWebRequest || message.module === "ui" && message.method === "inflate" ? undefined : controller.signal });
+              { ...message.options, signal: createsAgent || createsAi || createsFlow || createsMail || createsEpub || createsGallery || createsBatchRename || createsCamera || createsMediaStudio || createsSpeech || createsTts || message.module === "java" || createsAndroid || createsTask || keepsAwake || createsHostEvent || createsNotification || createsShell || createsSensor || createsDatabase || createsWindow || createsWebRequest || message.module === "ui" && message.method === "inflate" ? undefined : controller.signal });
             if (keepsAwake && (closed || controller.signal.aborted)) {
               await closeDevice(message.args[1]);
               throw Object.assign(new Error("Keeping the screen awake was aborted"),{code:"ABORT_ERR"});
@@ -8598,6 +8602,10 @@ std::string buildEmbeddedScriptExecutionSource(
               if(closed||controller.signal.aborted){await closeCamera(value.id);throw Object.assign(new Error("Camera client creation was aborted"),{code:"ABORT_ERR"});}
               cameraClients.add(value.id);
             }else if(message.module==="camera" && message.method==="close")cameraClients.delete(message.args[0]);
+            if(createsMediaStudio && value && value.id){
+              if(closed||controller.signal.aborted){await closeMediaStudio(value.id);throw Object.assign(new Error("Media studio client creation was aborted"),{code:"ABORT_ERR"});}
+              mediaStudioClients.add(value.id);
+            }else if(message.module==="media_studio" && message.method==="close")mediaStudioClients.delete(message.args[0]);
             if(createsSpeech && value && value.id){
               if(closed||controller.signal.aborted){await closeSpeech(value.id);throw Object.assign(new Error("Speech client creation was aborted"),{code:"ABORT_ERR"});}
               speechClients.add(value.id);
@@ -8708,7 +8716,7 @@ std::string buildEmbeddedScriptExecutionSource(
   }
   // The worker keeps synchronous metadata local; asynchronous operations use the same public
   // wrappers as the main thread, including descriptor uploads and their argument validation.
-  function __autojs6_worker_host_modules(bridgeCall, methods, constants = {}, consoleControls = [], nativeConsole = globalThis.console, createImageExtensions, createUi, createCompose, createDatabase, createSensors, SensorEmitter, createShell, shellStreams, shellBuffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, JavaAsyncContext, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera) {
+  function __autojs6_worker_host_modules(bridgeCall, methods, constants = {}, consoleControls = [], nativeConsole = globalThis.console, createImageExtensions, createUi, createCompose, createDatabase, createSensors, SensorEmitter, createShell, shellStreams, shellBuffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, JavaAsyncContext, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio) {
     const modules = new Map();
     const recycled = new Set();
     const handleId = image => image && (image.__autojs6ImageHandle ?? image.id);
@@ -8738,6 +8746,12 @@ std::string buildEmbeddedScriptExecutionSource(
     // 3-Prism Camera P1.5: frames are recycled through this Worker's images module; close("pluginUi") ends the main execution (Q7 (a)).
     if(createCamera && methods.camera) modules.set("camera",createCamera(bridgeCall,{recycle:image=>modules.has("images")?modules.get("images").recycle(image):bridgeCall("images","recycle",[image],{timeoutMs:5000,permissions:["image"]}),
       exit:()=>{bridgeCall("autojs6:worker-module:system","exit",[]).catch(()=>{});}}));
+    // 3-Slate Studio P1.6: video / audio share one client and one MediaStudioError, as on the main thread.
+    if(createMediaStudio && (methods.video || methods.audio)){
+      const mediaStudio=createMediaStudio(bridgeCall);
+      if(methods.video) modules.set("video",mediaStudio.video);
+      if(methods.audio) modules.set("audio",mediaStudio.audio);
+    }
     if(createSpeech && methods.speech) modules.set("speech",createSpeech(bridgeCall));
     if(createTts && methods.tts) modules.set("tts",createTts(bridgeCall));
     if(createJava && methods.java) modules.set("java",createJava(bridgeCall,constants.javaPolicy||{},constants.javaEnabled!==false,JavaAsyncContext));
@@ -9136,7 +9150,7 @@ std::string buildEmbeddedScriptExecutionSource(
       diagnostics: () => __autojs6_limited_axios().diagnostics()
     };
   }
-  function __autojs6_worker_preload(nativeRequire, createWorkerConstructor, installInspector, createHostModules, createImageExtensions, createUi, createCompose, createDatabase, createSensors, createShell, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, createApp, createSystem, createAutomation, createPluginFamily, createCamera) {
+  function __autojs6_worker_preload(nativeRequire, createWorkerConstructor, installInspector, createHostModules, createImageExtensions, createUi, createCompose, createDatabase, createSensors, createShell, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio) {
     const threads = nativeRequire("worker_threads");
     const envelope = threads.getEnvironmentData("autojs6:worker-runtime");
     // Internal Node loader workers do not have a plugin bridge port.
@@ -9228,7 +9242,7 @@ std::string buildEmbeddedScriptExecutionSource(
     moduleApi.syncBuiltinESMExports();
     const sources = config.moduleSources;
     const hostModules = createHostModules(bridgeCall, config.hostModuleMethods, config.hostModuleConstants,
-      config.consoleControls, nativeRequire("console"), createImageExtensions, createUi, createCompose, createDatabase, createSensors, nativeRequire("events").EventEmitter, createShell, nativeRequire("stream"), nativeRequire("buffer").Buffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, nativeRequire("async_hooks").AsyncLocalStorage, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera);
+      config.consoleControls, nativeRequire("console"), createImageExtensions, createUi, createCompose, createDatabase, createSensors, nativeRequire("events").EventEmitter, createShell, nativeRequire("stream"), nativeRequire("buffer").Buffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, nativeRequire("async_hooks").AsyncLocalStorage, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio);
     if (hostModules.has("console")) Object.assign(globalThis.console, hostModules.get("console"));
     Object.defineProperty(globalThis, "__autojs6_worker_host_modules", { value: hostModules });
     function sourceKey(table, filename) {
@@ -9359,7 +9373,7 @@ std::string buildEmbeddedScriptExecutionSource(
     // through Node's native environment-data clone, never into the preload file.
     const preloadCode = "(" + __autojs6_worker_preload.toString() + ")(require, " +
       __autojs6_worker_constructor.toString() + ", " + __autojs6_install_inspector.toString() + ", " +
-      __autojs6_worker_host_modules.toString() + ", " + __autojs6_image_extensions.toString() + ", " + __autojs6_create_ui.toString() + ", " + __autojs6_create_compose.toString() + ", " + __autojs6_create_database.toString() + "," + __autojs6_create_sensors.toString() + ", " + __autojs6_create_shell.toString() + ", " + __autojs6_create_host_events.toString() + ", " + __autojs6_create_notifications.toString() + ", " + __autojs6_create_device.toString() + ", " + __autojs6_create_dialogs.toString() + ", " + __autojs6_create_android.toString() + ", " + __autojs6_create_tasks.toString() + ", undefined, " + __autojs6_create_java.toString() + ", " + __autojs6_create_tts.toString() + ", " + __autojs6_create_speech.toString() + ", " + __autojs6_create_epub.toString() + ", " + __autojs6_create_mail.toString() + ", " + __autojs6_create_flow.toString() + ", " + __autojs6_create_ai.toString() + ", " + __autojs6_create_js_tools.toString() + ", " + __autojs6_create_app.toString() + ", " + __autojs6_create_system.toString() + ", " + __autojs6_create_automation.toString() + ", " + __autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ");";
+      __autojs6_worker_host_modules.toString() + ", " + __autojs6_image_extensions.toString() + ", " + __autojs6_create_ui.toString() + ", " + __autojs6_create_compose.toString() + ", " + __autojs6_create_database.toString() + "," + __autojs6_create_sensors.toString() + ", " + __autojs6_create_shell.toString() + ", " + __autojs6_create_host_events.toString() + ", " + __autojs6_create_notifications.toString() + ", " + __autojs6_create_device.toString() + ", " + __autojs6_create_dialogs.toString() + ", " + __autojs6_create_android.toString() + ", " + __autojs6_create_tasks.toString() + ", undefined, " + __autojs6_create_java.toString() + ", " + __autojs6_create_tts.toString() + ", " + __autojs6_create_speech.toString() + ", " + __autojs6_create_epub.toString() + ", " + __autojs6_create_mail.toString() + ", " + __autojs6_create_flow.toString() + ", " + __autojs6_create_ai.toString() + ", " + __autojs6_create_js_tools.toString() + ", " + __autojs6_create_app.toString() + ", " + __autojs6_create_system.toString() + ", " + __autojs6_create_automation.toString() + ", " + __autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ");";
     const preloadPath = __autojs6_path_module().join(
       __autojs6_path_module().dirname(__autojs6_sandbox_root), "node-worker-preload.cjs");
     __autojs6_fs_module().writeFileSync(preloadPath, preloadCode, "utf8");
@@ -9395,6 +9409,8 @@ std::string buildEmbeddedScriptExecutionSource(
             epub:Object.keys(__autojs6_create_epub(()=>{})),
             gallery:Object.keys(__autojs6_limited_gallery()),
             camera:Object.keys(__autojs6_create_camera(()=>{})),
+            video:Object.keys(__autojs6_create_media_studio(()=>{}).video),
+            audio:Object.keys(__autojs6_create_media_studio(()=>{}).audio),
             speech:Object.keys(__autojs6_create_speech(()=>{})),
             tts:Object.keys(__autojs6_create_tts(()=>{})),
             java:Object.keys(__autojs6_create_java(()=>{})),
@@ -22147,6 +22163,8 @@ std::string buildEmbeddedScriptExecutionSource(
       epub: __autojs6_limited_epub(),
       gallery: __autojs6_limited_gallery(),
       camera: __autojs6_limited_camera(),
+      video: __autojs6_limited_media_studio().video,
+      audio: __autojs6_limited_media_studio().audio,
       speech: __autojs6_limited_speech(),
       tts: __autojs6_limited_tts(),
       requestScreenCapture: __autojs6_rhino_compat_request_screen_capture,
@@ -22346,6 +22364,8 @@ std::string buildEmbeddedScriptExecutionSource(
       epub: __autojs6_limited_epub(),
       gallery: __autojs6_limited_gallery(),
       camera: __autojs6_limited_camera(),
+      video: __autojs6_limited_media_studio().video,
+      audio: __autojs6_limited_media_studio().audio,
       speech: __autojs6_limited_speech(),
       tts: __autojs6_limited_tts(),
       requestScreenCapture: __autojs6_rhino_compat_request_screen_capture,
@@ -25267,6 +25287,180 @@ std::string buildEmbeddedScriptExecutionSource(
       exit: () => __autojs6_limited_system().system.exit()
     });
   }
+
+  // Shared media studio facade (3-Slate Studio P1.6, board Q22 (B) / Q30 (A)). Node main threads, Workers and Bun share it
+  // over the host's `media_studio` bridge module: operations of an execution-owned client (open / start / poll / close)
+  // named after Rhino's methods (`video.trim`, `video.trimAsync`, `audio.record`, `record.stop`, ...). Arguments, results,
+  // codes and the capabilities a call declares are those of Rhino's `video` / `audio`; every member answers a Promise. A
+  // function stays here and travels as a marker: `options.onProgress` of a processing call receives its `progress` events
+  // (a throw stops them, and the call then rejects with it unless the task failed), `options.onStop` of a recording the
+  // one `event` after it ended; the poll keeps the script alive meanwhile, as Rhino's onStop does.
+  function __autojs6_create_media_studio(call) {
+    let opening = null, generation = 0, pumping = false, wake = null;
+    const records = new Map();
+    function MediaStudioError(message, code, taskId) {
+      if (!(this instanceof MediaStudioError)) return new MediaStudioError(message, code, taskId);
+      const text = message === undefined || message === null ? "" : String(message);
+      Object.defineProperty(this, "message", {value: text, writable: true, configurable: true, enumerable: false});
+      this.code = code === undefined || code === null ? "INTERNAL_ERROR" : String(code);
+      this.taskId = typeof taskId === "number" ? taskId : null;
+      const stack = new Error(text).stack;
+      if (typeof stack === "string") Object.defineProperty(this, "stack", {value: stack, writable: true, configurable: true, enumerable: false});
+    }
+    MediaStudioError.prototype = Object.create(Error.prototype, {
+      constructor: {value: MediaStudioError, writable: true, configurable: true},
+      name: {value: "MediaStudioError", writable: true, configurable: true},
+      toString: {value() { return this.name + " [" + this.code + (this.taskId === null ? "" : ", task " + this.taskId) + "]: " + this.message; }, writable: true, configurable: true}
+    });
+    function failure(value) {
+      if (value instanceof MediaStudioError) return value;
+      const message = value && value.message !== undefined ? String(value.message) : String(value);
+      const error = new MediaStudioError(message, String(value?.code || "INTERNAL_ERROR").replace(/^ERR_AUTOJS6_MEDIA_STUDIO_/, ""), value?.taskId);
+      for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      return error;
+    }
+    const raw = (method, args, permissions = []) => Promise.resolve().then(() =>
+      call("media_studio", method, args, {timeoutMs: 10000, permissions})).catch(error => { throw failure(error); });
+    // Rhino's capabilities of a call (host MediaStudioScriptCapabilities): recording sound also needs media + media.recording.
+    const sound = value => value === undefined || value === null || value === false || value === "none" ? false
+      : typeof value === "object" && !Array.isArray(value) ? sound(value.source ?? "microphone") : true;
+    const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    function permissions(method, args) {
+      if (method === "video.record") return sound(args.find(plain)?.audio) ? ["screen_capture", "media", "media.recording"] : ["screen_capture"];
+      if (method === "audio.record") return ["media", "media.recording"];
+      if (method.startsWith("record.") || /^(video|audio)[.](isAvailable|version)$/.test(method)) return [];
+      return ["media"];
+    }
+    const sleep = ms => new Promise(resolve => {
+      const timer = setTimeout(resolve, ms);
+      wake = () => { clearTimeout(timer); resolve(); };
+    });
+    const image = value => value && typeof value === "object" ? Object.freeze(value) : value;
+    async function client() {
+      if (!opening) {
+        const epoch = generation;
+        const pending = raw("open", []).then(async value => {
+          if (epoch !== generation) { await raw("close", [value.id]).catch(() => {}); throw new MediaStudioError("media studio client closed", "INTERNAL_ERROR"); }
+          return value.id;
+        });
+        opening = pending;
+        pending.catch(() => { if (opening === pending) opening = null; });
+      }
+      return opening;
+    }
+    function forget(record) { records.delete(record.key); record.fragments = []; }
+    function settle(record, error, value) { forget(record); record.settled = true; error ? record.reject(error) : record.resolve(value); }
+    function recording(info, video) {
+      const control = action => run("record." + action, [info.id]);
+      const api = {id: info.id, path: info.path, stop: () => control("stop"), cancel: () => control("cancel"), status: () => control("status")};
+      if (video) api.capture = () => control("capture").then(image);
+      return Object.freeze(api);
+    }
+    function progress(record, value) {
+      if (record.settled || record.thrown || !record.callback) return;
+      const fail = error => { if (!record.settled && !record.thrown) record.thrown = {error}; else throw error; };
+      try {
+        const result = record.callback(value);
+        if (result && typeof result.then === "function") result.then(null, fail);
+      } catch (error) { fail(error); }
+    }
+    function route(record, event) {
+      if (event.type === "progress") return progress(record, event.value);
+      if (event.type === "event") {
+        if (record.kind !== "recording") return;
+        forget(record);
+        // Off the poll: a throw of onStop is the script's uncaught error, as a listener's.
+        const callback = record.callback;
+        setTimeout(() => callback(event.value), 0);
+        return;
+      }
+      if (event.type === "reject") return settle(record, failure(event.value));
+      if (event.type !== "resolve" || record.kind === "recording") return;
+      if (record.kind === "record") {
+        const handle = recording(event.value || {}, record.method === "video.record");
+        if (!record.callback) return settle(record, null, handle);
+        // The record operation stays polled until its onStop event.
+        record.kind = "recording"; record.settled = true; record.resolve(handle);
+        return;
+      }
+      if (record.thrown) return settle(record, record.thrown.error);
+      settle(record, null, event.value);
+    }
+    async function pump() {
+      if (pumping || !records.size) return;
+      pumping = true; const epoch = generation;
+      try {
+        const id = await client();
+        for (let idle = 0; epoch === generation && records.size;) {
+          const batch = await raw("poll", [id, [...records.keys()]]);
+          if (epoch !== generation) break;
+          for (const part of batch) {
+            const record = records.get(part.id); if (!record) continue;
+            record.fragments.push(Buffer.from(part.data, "base64"));
+            if (part.last) {
+              const event = JSON.parse(Buffer.concat(record.fragments).toString("utf8")); record.fragments = [];
+              route(record, event);
+            }
+          }
+          if (batch.length) { idle = 0; continue; }
+          await sleep(Math.min(200, 25 * 2 ** Math.min(3, idle++)));
+        }
+      } catch (error) {
+        if (epoch === generation) {
+          const reason = failure(error);
+          for (const record of [...records.values()]) record.kind === "recording" ? forget(record) : settle(record, reason);
+          const old = opening; opening = null; generation++;
+          old?.then(id => raw("close", [id])).catch(() => {});
+        }
+      } finally { pumping = false; if (records.size && epoch === generation) setTimeout(pump, 0); }
+    }
+    async function start(method, args) {
+      const list = [...args];
+      while (list.length && list[list.length - 1] === undefined) list.pop();
+      const kind = method === "video.record" || method === "audio.record" ? "record" : "operation";
+      const holder = list.find(value => plain(value) && typeof value[kind === "record" ? "onStop" : "onProgress"] === "function");
+      let payload;
+      try {
+        payload = JSON.parse(JSON.stringify(list, (key, value) => typeof value === "function" ? {__autojs6Callback: true} : value));
+      } catch (error) {
+        throw new MediaStudioError(method + ": arguments must be JSON values (" + (error?.message ?? error) + ")", "INVALID_OPTIONS");
+      }
+      const epoch = generation;
+      const id = await client();
+      const descriptor = await raw("start", [id, method, payload], permissions(method, payload));
+      if (epoch !== generation) throw new MediaStudioError("media studio client closed", "INTERNAL_ERROR");
+      const record = {key: descriptor.id, kind, method, fragments: [], settled: false, thrown: null,
+        callback: holder ? holder[kind === "record" ? "onStop" : "onProgress"] : null};
+      const result = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
+      records.set(record.key, record);
+      if (pumping) wake?.(); else setTimeout(pump, 0);
+      return result;
+    }
+    const run = (method, args) => Promise.resolve().then(() => start(method, args));
+    const operation = (method, map) => map ? (...args) => run(method, args).then(map) : (...args) => run(method, args);
+    function members(module, processing) {
+      const api = {MediaStudioError};
+      for (const name of ["isAvailable", "version", "tasks", "cancelAll", "record"]) api[name] = operation(module + "." + name);
+      for (const name of processing) {
+        const map = module === "video" && name === "frame" ? image : null;
+        api[name] = operation(module + "." + name, map);
+        api[name + "Async"] = operation(module + "." + name + "Async", map);
+      }
+      return api;
+    }
+    const video = members("video", ["probe", "trim", "concat", "speed", "transform", "overlay", "frames", "frame", "thumbnail",
+      "toGif", "extractAudio", "removeAudio", "transcode", "compose", "burnSubtitles"]);
+    video.subtitles = Object.freeze({
+      parse: operation("video.subtitles.parse"), parseAsync: operation("video.subtitles.parseAsync"),
+      write: operation("video.subtitles.write"), writeAsync: operation("video.subtitles.writeAsync")
+    });
+    const audio = members("audio", ["probe", "trim", "concat", "mix", "volume", "convert", "speed"]);
+    return Object.freeze({video: Object.freeze(video), audio: Object.freeze(audio)});
+  }
+  // End shared media studio facade.
+
+  let __autojs6_media_studio_cache = null;
+  function __autojs6_limited_media_studio() { return __autojs6_media_studio_cache ||= __autojs6_create_media_studio(__autojs6_call_autojs); }
 
   // Shared TTS facade. Node, Workers and Bun use the same task and event semantics.
   function __autojs6_create_tts(call) {
@@ -40716,6 +40910,8 @@ std::string buildEmbeddedScriptExecutionSource(
     epub: function() { return __autojs6_limited_epub(); },
     gallery: function() { return __autojs6_limited_gallery(); },
     camera: function() { return __autojs6_limited_camera(); },
+    video: function() { return __autojs6_limited_media_studio().video; },
+    audio: function() { return __autojs6_limited_media_studio().audio; },
     speech: function() { return __autojs6_limited_speech(); },
     tts: function() { return __autojs6_limited_tts(); },
     tasks: function() { return __autojs6_limited_tasks(); },

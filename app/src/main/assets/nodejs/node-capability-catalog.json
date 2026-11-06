@@ -864,6 +864,11 @@
         "providerOwner": "host_capability_provider"
       },
       {
+        "id": "media_studio",
+        "aliases": [],
+        "providerOwner": "host_capability_provider"
+      },
+      {
         "id": "websocket",
         "aliases": [],
         "providerOwner": "host_capability_provider"
@@ -4133,6 +4138,34 @@
         "requiredCapabilities": [
           "camera"
         ]
+      },
+      {
+        "module": "media_studio",
+        "method": "open",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "media_studio",
+        "method": "start",
+        "requiredCapabilities": [
+          "media"
+        ],
+        "notes": "Per operation, as Rhino's video / audio: isAvailable, version and record.* need none; video.record needs screen_capture (recording sound also media and media.recording, plus Android RECORD_AUDIO); audio.record needs media and media.recording."
+      },
+      {
+        "module": "media_studio",
+        "method": "poll",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "media_studio",
+        "method": "cancel",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "media_studio",
+        "method": "close",
+        "requiredCapabilities": []
       },
       {
         "module": "websocket",

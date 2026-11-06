@@ -926,6 +926,8 @@ declare namespace AutoJs6Node {
     readonly epub: typeof import("epub");
     readonly gallery: typeof import("gallery");
     readonly camera: typeof import("camera");
+    readonly video: typeof import("video");
+    readonly audio: typeof import("audio");
     readonly speech: typeof import("speech");
     readonly tts: typeof import("tts");
     readonly java: AutoJsJavaFacade;

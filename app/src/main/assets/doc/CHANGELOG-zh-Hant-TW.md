@@ -10,6 +10,7 @@
 
 * `新增` Node.js 與 Worker 的 camera 模組與 AutoJs6 指令碼一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 開啟會話後逐影格分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每個影格在回呼結束後自動回收, 處理不及時以新影格取代舊影格並計入捨棄影格數; 需要宣告新增的 camera 能力, 分析影格另需 image 能力; camera-frames 範例示範逐影格分析與拍照
 * `新增` 相機會話關閉時 close 事件提供原因 (script, host, pluginUi, cameraDisconnected, policy, error); 使用者在 3-Prism Camera 的介面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 指令碼相同
+* `新增` Node.js 與 Worker 的 video / audio 模組與 AutoJs6 指令碼一致 (需要 AutoJs6 6.8.1 或以上, 剪輯與轉換等處理另需 3-Slate Studio): 螢幕錄影與錄音, 媒體資訊, 裁剪, 串接, 變速, 轉碼, 擷取影格, 轉 GIF, 混音與字幕等方法及其 Async 形式均以 Promise 返回, 選項中的 onProgress 接收進度, onStop 在錄製結束後執行; 能力宣告與 AutoJs6 指令碼相同: 處理需要 media, 螢幕錄影需要 screen_capture (錄製聲音另需 media 與 media.recording), 錄音需要 media 與 media.recording
 
 # v2.1.0
 

@@ -121,6 +121,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `package_manager` / `npm` | 字符串/字符串数组 install/update/remove 通过随包 npm 在工作区运行, 支持 registry 下载与生命周期脚本; npm.cli/exec/runScript/pack 提供原生命令行; 对象请求及 list/verify/prune/plan* 保留宿主本地库兼容路径 | 设备未内置 node-gyp/NDK; 下载后文件的执行由 Android 裁决 |
 | `gallery` | open, start, poll, cancel, close (操作 pick, view, viewAsync, view.close, edit, convert, isAvailable) | 需 3-Maple Image 3.4.0 或以上; 插件缺失时 GalleryError 为 PLUGIN_UNAVAILABLE |
 | `camera` | open, start, poll, cancel, close, frame (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图) |
+| `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频" |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
 
 截屏需声明 `screen_capture` 与 `image`。`await images.requestScreenCapture()` 打开宿主既有 Android 授权流程, 授权后才启动 mediaProjection 前台服务; `captureScreen` / `media_projection.nextImage` 返回宿主图片句柄。`saveImage(handle, path, {format, quality})` 保存 PNG/JPEG/WebP, 默认 PNG, quality 为 0..100。`images.stopScreenCapture()` / capturer.stop、系统撤销和脚本结束释放会话; 未授权捕获返回 `permission-denied`。图片延续每次执行默认 32 个活跃句柄的既有限制, recycle 或执行结束释放。M14.1 未授权回归与真实授权链均已验收: 2026-09-10 Sony XQ-DQ72 返回 1096x2560 截图, PNG 尺寸与设备分辨率一致, 裁剪模板回读匹配到 (468,1220), 偏差 0 px。
@@ -241,6 +242,19 @@ await console.hide();
 - 预览需要视图, 运行时没有, preview / stopPreview 以 UNSUPPORTED reject.
 
 回归: `node --test tools/nodejs/api/test-camera.js tools/nodejs/api/test-worker-camera.js`.
+
+## 视频与音频 (2026-11-06, 3-Slate Studio P1.6)
+
+`video` / `autojs6:video` 与 `audio` / `autojs6:audio` (3-Slate Studio 看板 Q22 (B) / Q30 (A)), 以及 `$autojs.video` / `$autojs.audio` 与 `autojs6:compat` 的同名成员, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.video` / `host.audio` 共用同一门面. 宿主桥模块 `media_studio`, 每次执行一个客户端 (open / start / poll / cancel / close), start 的方法名即 Rhino 的方法名.
+
+- 成员: isAvailable, version, tasks, cancelAll, record, 加工方法及其 xxxAsync (video: probe, trim, concat, speed, transform, overlay, frames, frame, thumbnail, toGif, extractAudio, removeAudio, transcode, compose, burnSubtitles; audio: probe, trim, concat, mix, volume, convert, speed), `video.subtitles` 的 parse / write (含 Async), 以及共用的 MediaStudioError. 全部返回 Promise; 参数, 选项, 结果与错误码同 Rhino. video.ffmpeg 属于插件 1.1.0, 尚未提供.
+- 能力 (按调用声明, 与 Rhino 同表): 加工, tasks 与 cancelAll 需 `media`; video.record 需 `screen_capture` (先在同一执行里 `await images.requestScreenCapture()`, 否则 PERMISSION_DENIED), 录声音 (`audio` 不是 none / false / null) 另需 `media` 与 `media.recording`; audio.record 需 `media` 与 `media.recording` (Android RECORD_AUDIO); isAvailable, version 与录制句柄的方法不需要能力.
+- 函数不过桥: 门面保留 `options.onProgress` (加工) 与 `options.onStop` (录制), 原位发送标记. onProgress 在本线程收到进度 (积压超过 16 条时宿主丢弃中间进度); 它抛出 (或返回的 Promise reject) 后不再收到进度, 任务成功时调用以该错误 reject, 任务失败时以任务的错误 reject. 其他位置出现函数为 INVALID_OPTIONS; 参数不是 JSON 值 (循环引用, BigInt) 同样为 INVALID_OPTIONS.
+- 录制: record 返回冻结的句柄 `{id, path, stop, cancel, status}` (video 另有 capture, 返回图片句柄, 由脚本回收). 带 onStop 时它在录制结束后执行一次, 期间脚本保持运行; 不带 onStop 的录制不阻止执行结束, 执行结束时宿主保存仍在进行的录制, 并取消本执行的进行中任务.
+- 错误: 调用结果的失败为 MediaStudioError (`code`, `message` 不可枚举, `taskId` 为数字或 null; toString 为 `MediaStudioError [CODE, task N]: message`). 请求本身被拒 (open / start, 例如缺能力) 时宿主错误码 `ERR_AUTOJS6_MEDIA_STUDIO_<code>` 去掉前缀后作为 code, 并保留 capability / missingCapabilities.
+- 轮询失败时等待中的调用以该错误 reject, 下一次调用打开新客户端; Worker 退出关闭它打开的客户端.
+
+回归: `node --test tools/nodejs/api/test-media-studio.js tools/nodejs/api/test-worker-media-studio.js`.
 
 ## 五. 文件访问与工作区传输
 
@@ -1042,7 +1056,7 @@ Host 6.8.0+6551, Node 2.1.0 and Bun 0.22.0 are built and tested together. The pl
 
 ## 2026-11-06 Host build for Node 2.2.0
 
-Host 6.8.1+6641, 3-Prism Camera 1.0.0 (build 9), Node 2.2.0 and Bun 0.23.0 are built and tested together. The plugin still declares the lowest host versionCode 3923; the camera module needs host build 6641 or newer and 3-Prism Camera, older hosts do not have its route.
+Host 6.8.1+6641, 3-Prism Camera 1.0.0 (build 9), Node 2.2.0 and Bun 0.23.0 are built and tested together. The plugin still declares the lowest host versionCode 3923; the camera module needs host build 6641 or newer and 3-Prism Camera, older hosts do not have its route. The video / audio modules also need host build 6641 or newer (recording is done by the host, processing needs 3-Slate Studio); older hosts do not have the `media_studio` route.
 
 ## AI provider core
 

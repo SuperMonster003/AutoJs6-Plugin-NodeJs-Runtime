@@ -10,6 +10,7 @@
 
 * `추가` Node.js 및 Worker의 camera 모듈이 AutoJs6 스크립트와 일치 (3-Prism Camera 1.0.0 이상 및 AutoJs6 6.8.1 이상 필요): 렌즈 목록, 사진 촬영, 세션을 열어 프레임을 하나씩 분석하고 플래시, 줌, 노출 및 초점을 제어하며 결과는 Promise로 반환; 각 프레임은 콜백이 끝나면 자동으로 회수되고, 처리가 밀리면 새 프레임이 이전 프레임을 대체하며 버린 프레임 수에 집계됨; 새 camera 기능 선언이 필요하며 프레임 분석에는 image 기능도 필요; camera-frames 예제로 프레임별 분석과 사진 촬영을 제공
 * `추가` 카메라 세션이 닫히면 close 이벤트가 이유 (script, host, pluginUi, cameraDisconnected, policy, error)를 알림; 사용자가 3-Prism Camera 화면에서 카메라를 넘겨받으면 (pluginUi) 이번 실행도 함께 종료되며 AutoJs6 스크립트와 동일
+* `추가` Node.js 및 Worker의 video / audio 모듈이 AutoJs6 스크립트와 일치 (AutoJs6 6.8.1 이상 필요, 자르기와 변환 등 가공에는 3-Slate Studio도 필요): 화면 녹화와 녹음, 미디어 정보, 자르기, 이어 붙이기, 속도 변경, 트랜스코딩, 프레임 추출, GIF 변환, 믹싱, 자막 등의 메서드와 Async 형태는 모두 Promise로 반환하며, 옵션의 onProgress로 진행 상황을 받고 onStop은 녹화나 녹음이 끝난 뒤 실행됨; 기능 선언은 AutoJs6 스크립트와 같아서 가공에는 media, 화면 녹화에는 screen_capture (소리도 녹음하면 media와 media.recording 추가), 녹음에는 media와 media.recording이 필요
 
 # v2.1.0
 
