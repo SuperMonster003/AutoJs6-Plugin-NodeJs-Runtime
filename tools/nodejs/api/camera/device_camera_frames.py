@@ -107,12 +107,16 @@ def version_code(serial, package):
 
 
 def front(serial):
-    """Force-stops the host and starts its launcher activity, so the script runs with the host in the foreground."""
+    """Force-stops the host and starts its launcher activity, so the script runs with the host in the foreground.
+
+    The activity starts in a cleared task (NEW_TASK | CLEAR_TASK): a page another app left in the host's task (the
+    permission screen the camera grant was given on) would otherwise stay on top, and the plugin could not open the
+    camera without the host's foreground capability ("disabled by policy")."""
     shell(serial, "am force-stop " + HOST)
     out = shell(serial, "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + HOST)
     activity = next((line.strip() for line in out.splitlines() if line.strip().startswith(HOST + "/") and "leakcanary" not in line), None)
     if activity:
-        shell(serial, "am start -n " + activity)
+        shell(serial, "am start -f 0x10008000 -n " + activity)
         time.sleep(4)
 
 
