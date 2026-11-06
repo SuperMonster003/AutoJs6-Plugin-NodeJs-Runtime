@@ -131,6 +131,7 @@ console.log("AutoJs6 Node.js runtime");
 * `新增` Node.js 與 Worker 的 camera 模塊與 AutoJs6 腳本一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 打開會話後逐幀分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每一幀在回呼結束後自動回收, 處理不及時新幀替換舊幀並計入丟幀數; 只需聲明新增的 camera 能力, 幀與相片都不需要 image 能力 (相片用 camera.recycle 回收); camera-frames 範例示範逐幀分析與拍照
 * `新增` 相機會話關閉時 close 事件給出原因 (script, host, pluginUi, cameraDisconnected, policy, error); 用戶在 3-Prism Camera 的界面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 腳本相同
 * `新增` Node.js 與 Worker 的 video / audio 模塊與 AutoJs6 腳本一致 (需要 AutoJs6 6.8.1 或以上, 剪輯與轉換等加工另需 3-Slate Studio): 錄屏與錄音, 媒體資訊, 裁剪, 拼接, 變速, 轉碼, 抽幀, 轉 GIF, 混音與字幕等方法及其 Async 形態均以 Promise 返回, 選項中的 onProgress 接收進度, onStop 在錄製結束後執行; 能力聲明與 AutoJs6 腳本相同: 加工需要 media, 錄屏需要 screen_capture (錄聲音另需 media 與 media.recording), 錄音需要 media 與 media.recording
+* `新增` Node.js 與 Worker 的 speech.prepare / prepareAsync / release 與 speech.resident 與 AutoJs6 腳本一致 (需要 AutoJs6 6.8.1 或以上, 以及支援預先載入與常駐喚醒的 3-Macaw Speech): prepare 預先載入語音引擎, 加上 keepLoaded 時腳本結束後仍保持載入, release 歸還保持載入的引擎; speech.resident 讀寫常駐喚醒詞及其動作, 開關常駐喚醒, on('hit') 接收命中; 結果均以 Promise 返回, 插件或 AutoJs6 不支援時以 FEATURE_UNAVAILABLE 拒絕, speech.resident.enabled 此時為 false
 
 # v2.1.0
 
