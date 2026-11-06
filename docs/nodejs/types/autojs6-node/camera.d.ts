@@ -98,11 +98,19 @@ declare module "camera" {
         }
 
         interface OpenOptions {
-            /** `facing` and `id` exclude each other; the back camera by default. */
+            /**
+             * `facing` and `id` exclude each other. Left out (with `id` too), the plugin opens the camera chosen on its
+             * settings page (the back camera unless the user changed it, host build 6641 or later); `state().facing` / `id`
+             * give the camera in effect.
+             */
             facing?: Facing;
             id?: string;
-            /** Analysis resolution `"WxH"`, 640x480 by default. */
+            /**
+             * Analysis resolution `"WxH"`. Left out, the plugin takes the default of its settings page (640x480 unless the
+             * user changed it); `state().resolution` and the frames give the size in effect.
+             */
             resolution?: string;
+            /** Target frame rate. Left out, the plugin takes the default of its settings page (the camera's own rate unless changed). */
             fps?: number;
             /** Frames turned upright, true by default. */
             upright?: boolean;

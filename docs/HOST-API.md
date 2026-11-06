@@ -236,7 +236,7 @@ await console.hide();
 
 `camera` / `autojs6:camera` (附录 D Q21 (a)), 以及 `$autojs.camera` 与 `autojs6:compat` 的 camera, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.camera` 共用同一门面. 只需声明 `camera` 能力: 帧与照片的图片句柄经宿主桥 CAMERA 域的 `recycle` 回收 (宿主构建 6641 起, 附录 D Q31 (b) / Q33 (a)), 不需要 `image`.
 
-- 模块: isAvailable / capabilities / list / requestPermission / capture (captureAsync) / open / recycle, 全部返回 Promise; 选项, 错误码 (CameraError 的 code 与 details) 与关闭原因同 Rhino 的 camera. 没有默认期限 (授权与取景器等待用户), callOptions 的 signal / timeoutMs 可结束等待, 此时 code 为 CANCELLED 或 TIMEOUT.
+- 模块: isAvailable / capabilities / list / requestPermission / capture (captureAsync) / open / recycle, 全部返回 Promise; 选项, 错误码 (CameraError 的 code 与 details) 与关闭原因同 Rhino 的 camera. open 与 capture 省略 facing / id, resolution 或 fps 时宿主不发送对应键, 由插件设置页的默认值补齐 (默认镜头, 默认分析分辨率与帧率; 宿主构建 6641 起, 3-Prism Camera 附录 D Q41 (b)), 实际生效的值见 `state()` 与帧的 meta. 没有默认期限 (授权与取景器等待用户), callOptions 的 signal / timeoutMs 可结束等待, 此时 code 为 CANCELLED 或 TIMEOUT.
 - 照片 (模块或会话的 capture) 由脚本用 `camera.recycle(image)` 回收, 结果为 true; 幂等, 已回收的句柄也返回 true; 其他模块的图片与非句柄值以 INVALID_ARGUMENT reject (其他图片用 `images.recycle`). 未回收的照片在执行结束时清理.
 - 会话: open 得到 CameraSession, 控制方法 (torch, flashMode, zoom, zoomLinear, exposure, focusAt, state, capture, close) 返回 Promise. `analyze(callback?, options?)` 启动分析并在本线程循环拉帧: 回调收到 (image, meta), 图片在回调 (或它返回的 Promise) 结束后由门面回收 (D11, 回收失败不中断循环); 回调未结束期间到达的帧互相替换, 计入 `dropped` 与 `dropped` 事件. 事件 frame / dropped / error / close 在 await 之后添加也能收到其后的事件.
 - 关闭: close() 幂等, 原因为 script; 插件关闭时 close 事件带 host / pluginUi / cameraDisconnected / policy / error. pluginUi (用户在插件界面接管相机) 在 close 监听器运行后结束本次执行 (Q7). 只有空闲会话时不阻止执行结束; 执行结束或 Worker 退出关闭它打开的会话.
