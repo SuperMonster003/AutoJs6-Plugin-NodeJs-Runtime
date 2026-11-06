@@ -120,6 +120,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `ui.overlay` | show, update, drainEvents, close, closeAll, hasPermission, openPermissionSettings | 需 SYSTEM_ALERT_WINDOW; 真实窗口、属性更新、拖动、推送与退出清理 |
 | `package_manager` / `npm` | 字符串/字符串数组 install/update/remove 通过随包 npm 在工作区运行, 支持 registry 下载与生命周期脚本; npm.cli/exec/runScript/pack 提供原生命令行; 对象请求及 list/verify/prune/plan* 保留宿主本地库兼容路径 | 设备未内置 node-gyp/NDK; 下载后文件的执行由 Android 裁决 |
 | `gallery` | open, start, poll, cancel, close (操作 pick, view, viewAsync, view.close, edit, convert, isAvailable) | 需 3-Maple Image 3.4.0 或以上; 插件缺失时 GalleryError 为 PLUGIN_UNAVAILABLE |
+| `camera` | open, start, poll, cancel, close, frame (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图) |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
 
 截屏需声明 `screen_capture` 与 `image`。`await images.requestScreenCapture()` 打开宿主既有 Android 授权流程, 授权后才启动 mediaProjection 前台服务; `captureScreen` / `media_projection.nextImage` 返回宿主图片句柄。`saveImage(handle, path, {format, quality})` 保存 PNG/JPEG/WebP, 默认 PNG, quality 为 0..100。`images.stopScreenCapture()` / capturer.stop、系统撤销和脚本结束释放会话; 未授权捕获返回 `permission-denied`。图片延续每次执行默认 32 个活跃句柄的既有限制, recycle 或执行结束释放。M14.1 未授权回归与真实授权链均已验收: 2026-09-10 Sony XQ-DQ72 返回 1096x2560 截图, PNG 尺寸与设备分辨率一致, 裁剪模板回读匹配到 (468,1220), 偏差 0 px。
@@ -229,6 +230,17 @@ await console.hide();
 - speech (Q114): 补 diarize / detectLanguage / tag 及其 Async 形态, 与 speech.speaker 的 enroll / verify / identify (含 Async) / list / remove, 需 3-Macaw Speech 1.3.0 或以上.
 
 回归: `node --test tools/nodejs/api/test-plugin-family.js`.
+
+## 相机 (2026-11-06, 3-Prism Camera P1.5)
+
+`camera` / `autojs6:camera` (附录 D Q21 (a)), 以及 `$autojs.camera` 与 `autojs6:compat` 的 camera, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.camera` 共用同一门面. 声明 `camera` 能力; 帧与照片的图片句柄由门面经 `images.recycle` 回收, 另需 `image`.
+
+- 模块: isAvailable / capabilities / list / requestPermission / capture (captureAsync) / open, 全部返回 Promise; 选项, 错误码 (CameraError 的 code 与 details) 与关闭原因同 Rhino 的 camera. 没有默认期限 (授权与取景器等待用户), callOptions 的 signal / timeoutMs 可结束等待, 此时 code 为 CANCELLED 或 TIMEOUT.
+- 会话: open 得到 CameraSession, 控制方法 (torch, flashMode, zoom, zoomLinear, exposure, focusAt, state, capture, close) 返回 Promise. `analyze(callback?, options?)` 启动分析并在本线程循环拉帧: 回调收到 (image, meta), 图片在回调 (或它返回的 Promise) 结束后回收 (D11); 回调未结束期间到达的帧互相替换, 计入 `dropped` 与 `dropped` 事件. 事件 frame / dropped / error / close 在 await 之后添加也能收到其后的事件.
+- 关闭: close() 幂等, 原因为 script; 插件关闭时 close 事件带 host / pluginUi / cameraDisconnected / policy / error. pluginUi (用户在插件界面接管相机) 在 close 监听器运行后结束本次执行 (Q7). 只有空闲会话时不阻止执行结束; 执行结束或 Worker 退出关闭它打开的会话.
+- 预览需要视图, 运行时没有, preview / stopPreview 以 UNSUPPORTED reject.
+
+回归: `node --test tools/nodejs/api/test-camera.js tools/nodejs/api/test-worker-camera.js`.
 
 ## 五. 文件访问与工作区传输
 
@@ -1027,6 +1039,10 @@ Node 2.1.0 and Bun 0.22.0 add the Rhino terminals await() and sync(timeout?) to 
 ## 2026-11-01 Host build for Node 2.1.0
 
 Host 6.8.0+6551, Node 2.1.0 and Bun 0.22.0 are built and tested together. The plugin still declares the lowest host versionCode 3923, as 2.0.0 did (host Q206); the modules added since 2.0.0 use routes that only host 6.8.0 has.
+
+## 2026-11-06 Host build for Node 2.2.0
+
+Host 6.8.1+6641, 3-Prism Camera 1.0.0 (build 9), Node 2.2.0 and Bun 0.23.0 are built and tested together. The plugin still declares the lowest host versionCode 3923; the camera module needs host build 6641 or newer and 3-Prism Camera, older hosts do not have its route.
 
 ## AI provider core
 

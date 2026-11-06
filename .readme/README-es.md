@@ -124,6 +124,13 @@ Instala y activa el plugin en el centro de plugins de AutoJs6, luego inicia scri
 
 ******
 
+# v2.2.0
+
+###### 2026/11/06
+
+* `Nuevo` El módulo camera de Node.js y Worker coincide con los scripts AutoJs6 (requiere 3-Prism Camera 1.0.0 o posterior y AutoJs6 6.8.1 o posterior): lista las lentes, toma fotos y abre una sesión para analizar fotogramas uno a uno y controlar el flash, el zoom, la exposición y el enfoque, con resultados como Promise; cada fotograma se recicla automáticamente al terminar su callback, y cuando un script se retrasa, los fotogramas nuevos reemplazan a los anteriores y se cuentan como descartados; requiere declarar la nueva capacidad camera, y analizar fotogramas requiere además la capacidad image; el ejemplo camera-frames demuestra el análisis fotograma a fotograma y la toma de fotos
+* `Nuevo` Al cerrarse una sesión de cámara, el evento close indica el motivo (script, host, pluginUi, cameraDisconnected, policy, error); cuando el usuario toma el control de la cámara en la interfaz de 3-Prism Camera (pluginUi), la ejecución actual termina, igual que en los scripts AutoJs6
+
 # v2.1.0
 
 ###### 2026/11/01
@@ -160,15 +167,6 @@ Instala y activa el plugin en el centro de plugins de AutoJs6, luego inicia scri
 * `Mejora` La biblioteca de Node.js se compila con el NDK r29 y mantiene la alineación de página de 16 KB en las tres ABI; el script de aceptación de versiones ejecuta la regresión completa en dispositivo, genera un informe JSON y mide el arranque en frío
 * `Dependencia` Actualización de Node.js 24.21.0 -> 26.13.0 (V8 14.6, OpenSSL 3.5.9, ICU 78.3) con bibliotecas Android compiladas desde el código fuente para las tres ABI
 * `Dependencia` Actualización de npm 11.19.0 -> 11.20.0
-
-# v1.32.0
-
-###### 2026/10/29
-
-* `Nuevo` Control de tareas ai.agent, eventos y contexto/resultados de scripts registrados para Node.js, Bun y Workers, con autorización explícita para las aplicaciones empaquetadas
-* `Nuevo` Módulos de herramientas util, species, s13n, fmt/cvt y jsox y funciones globales de datos para Node.js y Workers, coherentes con los scripts de AutoJs6 e importables con nombres como autojs6:util
-* `Correccion` web.cancelFileChooser() llamado justo después de chooseFiles() podía dejar abierto el selector de archivos
-* `Mejora` Los resultados y errores de jsox y de la conversión de unidades de bytes coinciden ahora con los scripts de AutoJs6, y jsox.extend/extendAll amplían directamente Math, Array y Number del hilo actual
 
 ##### Para mas historial de versiones
 

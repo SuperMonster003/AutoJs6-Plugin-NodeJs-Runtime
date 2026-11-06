@@ -124,6 +124,13 @@ console.log("AutoJs6 Node.js runtime");
 
 ******
 
+# v2.2.0
+
+###### 2026/11/06
+
+* `新增` Node.js 與 Worker 的 camera 模組與 AutoJs6 指令碼一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 開啟會話後逐影格分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每個影格在回呼結束後自動回收, 處理不及時以新影格取代舊影格並計入捨棄影格數; 需要宣告新增的 camera 能力, 分析影格另需 image 能力; camera-frames 範例示範逐影格分析與拍照
+* `新增` 相機會話關閉時 close 事件提供原因 (script, host, pluginUi, cameraDisconnected, policy, error); 使用者在 3-Prism Camera 的介面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 指令碼相同
+
 # v2.1.0
 
 ###### 2026/11/01
@@ -160,15 +167,6 @@ console.log("AutoJs6 Node.js runtime");
 * `優化` Node.js 執行階段函式庫改用 NDK r29 建置, 三個 ABI 繼續保持 16 KB 記憶體頁對齊; 發布驗收指令碼可執行完整裝置迴歸測試, 輸出 JSON 報告並測量冷啟動耗時
 * `依賴` 升級 Node.js 24.21.0 -> 26.13.0 (V8 14.6, OpenSSL 3.5.9, ICU 78.3), 三個 ABI 均使用自建 Android 原始碼產物
 * `依賴` 升級 npm 11.19.0 -> 11.20.0
-
-# v1.32.0
-
-###### 2026/10/29
-
-* `新增` Node.js/Bun/Worker 的 ai.agent 任務控制與事件, 註冊指令碼上下文和結果回傳, 以及封裝應用程式的獨立授權
-* `新增` Node.js 與 Worker 的 util, species, s13n, fmt/cvt 和 jsox 工具模組及全域資料函式, 與 AutoJs6 指令碼一致, 以 autojs6:util 等模組名稱引入
-* `修復` chooseFiles() 之後立即呼叫 web.cancelFileChooser() 時檔案選擇器可能沒有關閉的問題
-* `優化` jsox 與位元組單位換算的結果和錯誤改為與 AutoJs6 指令碼一致, jsox.extend/extendAll 直接擴充目前執行緒的 Math, Array 和 Number
 
 ##### 更多發行歷史可參閱
 

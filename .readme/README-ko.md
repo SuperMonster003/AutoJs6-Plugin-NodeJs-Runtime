@@ -124,6 +124,13 @@ AutoJs6 플러그인 센터에서 플러그인을 설치하고 활성화한 뒤 
 
 ******
 
+# v2.2.0
+
+###### 2026/11/06
+
+* `추가` Node.js 및 Worker의 camera 모듈이 AutoJs6 스크립트와 일치 (3-Prism Camera 1.0.0 이상 및 AutoJs6 6.8.1 이상 필요): 렌즈 목록, 사진 촬영, 세션을 열어 프레임을 하나씩 분석하고 플래시, 줌, 노출 및 초점을 제어하며 결과는 Promise로 반환; 각 프레임은 콜백이 끝나면 자동으로 회수되고, 처리가 밀리면 새 프레임이 이전 프레임을 대체하며 버린 프레임 수에 집계됨; 새 camera 기능 선언이 필요하며 프레임 분석에는 image 기능도 필요; camera-frames 예제로 프레임별 분석과 사진 촬영을 제공
+* `추가` 카메라 세션이 닫히면 close 이벤트가 이유 (script, host, pluginUi, cameraDisconnected, policy, error)를 알림; 사용자가 3-Prism Camera 화면에서 카메라를 넘겨받으면 (pluginUi) 이번 실행도 함께 종료되며 AutoJs6 스크립트와 동일
+
 # v2.1.0
 
 ###### 2026/11/01
@@ -160,15 +167,6 @@ AutoJs6 플러그인 센터에서 플러그인을 설치하고 활성화한 뒤 
 * `개선` Node.js 런타임 라이브러리를 NDK r29로 빌드하고 세 ABI 모두 16 KB 페이지 정렬 유지; 릴리스 검수 스크립트가 기기 전체 회귀 테스트, JSON 보고서 작성, 콜드 스타트 측정을 지원
 * `의존성` Node.js 24.21.0 -> 26.13.0 업그레이드 (V8 14.6, OpenSSL 3.5.9, ICU 78.3), 세 ABI 모두 소스에서 빌드한 Android 라이브러리 사용
 * `의존성` npm 11.19.0 -> 11.20.0 업그레이드
-
-# v1.32.0
-
-###### 2026/10/29
-
-* `추가` Node.js/Bun/Worker의 ai.agent 작업 제어와 이벤트, 등록된 스크립트의 컨텍스트와 결과, 패키징된 앱의 명시적 승인
-* `추가` Node.js/Worker에 AutoJs6 스크립트와 같은 util, species, s13n, fmt/cvt, jsox 도구 모듈과 전역 데이터 함수 추가, autojs6:util 등의 모듈 이름으로 가져오기
-* `수정` chooseFiles() 직후 web.cancelFileChooser()를 호출하면 파일 선택기가 닫히지 않을 수 있는 문제
-* `개선` jsox와 바이트 단위 변환의 결과와 오류를 AutoJs6 스크립트와 일치시키고, jsox.extend/extendAll은 현재 스레드의 Math, Array, Number를 직접 확장
 
 ##### 더 많은 릴리스 기록
 

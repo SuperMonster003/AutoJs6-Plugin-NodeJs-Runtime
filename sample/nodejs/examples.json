@@ -578,6 +578,20 @@
       "packagedCompatible": false
     },
     {
+      "name": "camera-frames",
+      "status": "host_provider_required",
+      "reason": "Needs host 6.8.1 (build 6641+), an enabled 3-Prism Camera 1.0.0+ and the plugin's camera permission, confirmed by hand on first use.",
+      "tags": [
+        "main-app",
+        "bridge",
+        "plugin",
+        "requires-image",
+        "permission-optional"
+      ],
+      "mainAppSmoke": false,
+      "packagedCompatible": false
+    },
+    {
       "name": "media-playback",
       "status": "stable",
       "reason": "Manual acceptance passed on 2026-09-17 on the user's device with a host that ships the media providers (audible tone, session pause/seek/resume/stop and the Rhino playMusic aliases); the same call chain passed host instrumentation on a physical device.",

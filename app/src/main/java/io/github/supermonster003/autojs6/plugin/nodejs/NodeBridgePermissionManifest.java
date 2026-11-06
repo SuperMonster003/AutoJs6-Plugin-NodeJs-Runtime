@@ -68,6 +68,8 @@ public final class NodeBridgePermissionManifest {
     private static final String THEME = "theme";
     private static final String GALLERY = "gallery";
     private static final String BATCH_RENAME = "batch_rename";
+    // 3-Prism Camera P1.5 (appendix D Q21 (a)): camera sessions and pictures of the 3-Prism Camera plugin.
+    private static final String CAMERA = "camera";
     private static final String NETWORK = "network";
     private static final String RAW_NETWORK = "raw_network";
     private static final String WORK_MANAGER = "work_manager";
@@ -181,6 +183,7 @@ public final class NodeBridgePermissionManifest {
             THEME,
             GALLERY,
             BATCH_RENAME,
+            CAMERA,
             NETWORK,
             RAW_NETWORK,
             WORK_MANAGER,

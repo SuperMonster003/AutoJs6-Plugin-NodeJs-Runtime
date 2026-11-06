@@ -859,6 +859,11 @@
         "providerOwner": "host_capability_provider"
       },
       {
+        "id": "camera",
+        "aliases": [],
+        "providerOwner": "host_capability_provider"
+      },
+      {
         "id": "websocket",
         "aliases": [],
         "providerOwner": "host_capability_provider"
@@ -4088,6 +4093,48 @@
         ]
       },
       {
+        "module": "camera",
+        "method": "open",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
+        "module": "camera",
+        "method": "start",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
+        "module": "camera",
+        "method": "poll",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
+        "module": "camera",
+        "method": "cancel",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
+        "module": "camera",
+        "method": "close",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
+        "module": "camera",
+        "method": "frame",
+        "requiredCapabilities": [
+          "camera"
+        ]
+      },
+      {
         "module": "websocket",
         "method": "close",
         "requiredCapabilities": [
@@ -5426,6 +5473,11 @@
       },
       {
         "id": "batch_rename",
+        "aliases": [],
+        "androidPermissions": []
+      },
+      {
+        "id": "camera",
         "aliases": [],
         "androidPermissions": []
       },

@@ -1,0 +1,6 @@
+camera.available=true
+camera.permission=true
+camera.frames={"resolution":"640x480","seconds":10,"frames":<n>,"fps":<fps>,"dropped":<n>,"size":"<w>x<h>"}
+camera.capture=<w>x<h>
+camera.close=script
+sample.camera-frames=PASS

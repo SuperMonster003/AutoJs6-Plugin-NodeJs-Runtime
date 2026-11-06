@@ -5,6 +5,13 @@
   "changelog_label_improvement": "Improvement",
   "changelog_label_dependency": "Dependency",
   "$data": {
+    "v2.2.0": {
+      "released_date": "2026/11/06",
+      "feature": [
+        "The Node.js and Worker camera module matches AutoJs6 scripts (requires 3-Prism Camera 1.0.0 or later and AutoJs6 6.8.1 or later): list lenses, take pictures, and open a session to analyze frames one by one and control the flash, zoom, exposure and focus, with results returned as Promise values; each frame is recycled automatically when its callback ends, and when a script falls behind, newer frames replace older ones and are counted as dropped; requires declaring the new camera capability, and analyzing frames also requires the image capability; the camera-frames sample demonstrates frame analysis and taking a picture",
+        "When a camera session closes, the close event reports the reason (script, host, pluginUi, cameraDisconnected, policy, error); when the user takes over the camera in the 3-Prism Camera interface (pluginUi), the current execution ends, as in AutoJs6 scripts"
+      ]
+    },
     "v2.1.0": {
       "released_date": "2026/11/01",
       "feature": [

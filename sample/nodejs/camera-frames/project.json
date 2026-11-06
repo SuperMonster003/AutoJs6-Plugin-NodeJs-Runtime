@@ -1,0 +1,9 @@
+{
+  "name": "camera-frames",
+  "type": "node",
+  "main": "main.cjs",
+  "node": {
+    "timeoutMs": 120000,
+    "permissions": ["camera", "image"]
+  }
+}

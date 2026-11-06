@@ -93,3 +93,4 @@
 /// <reference path="./mail.d.ts" />
 /// <reference path="./epub.d.ts" />
 /// <reference path="./gallery.d.ts" />
+/// <reference path="./camera.d.ts" />

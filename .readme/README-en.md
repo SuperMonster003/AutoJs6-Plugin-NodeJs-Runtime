@@ -124,6 +124,13 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 
 ******
 
+# v2.2.0
+
+###### 2026/11/06
+
+* `Feature` The Node.js and Worker camera module matches AutoJs6 scripts (requires 3-Prism Camera 1.0.0 or later and AutoJs6 6.8.1 or later): list lenses, take pictures, and open a session to analyze frames one by one and control the flash, zoom, exposure and focus, with results returned as Promise values; each frame is recycled automatically when its callback ends, and when a script falls behind, newer frames replace older ones and are counted as dropped; requires declaring the new camera capability, and analyzing frames also requires the image capability; the camera-frames sample demonstrates frame analysis and taking a picture
+* `Feature` When a camera session closes, the close event reports the reason (script, host, pluginUi, cameraDisconnected, policy, error); when the user takes over the camera in the 3-Prism Camera interface (pluginUi), the current execution ends, as in AutoJs6 scripts
+
 # v2.1.0
 
 ###### 2026/11/01
@@ -160,15 +167,6 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 * `Improvement` The Node.js runtime library is built with NDK r29 and keeps 16 KB page alignment on all three ABIs; the release acceptance script runs the full device regression, writes a JSON report and measures cold start
 * `Dependency` Upgraded Node.js 24.21.0 -> 26.13.0 (V8 14.6, OpenSSL 3.5.9, ICU 78.3) using source-built Android libraries for all three ABIs
 * `Dependency` Upgraded npm 11.19.0 -> 11.20.0
-
-# v1.32.0
-
-###### 2026/10/29
-
-* `Feature` ai.agent task controls, events and registered-script context/results for Node.js, Bun and Workers, with explicit authorization for packaged applications
-* `Feature` util, species, s13n, fmt/cvt and jsox tool modules and global data functions for Node.js and Workers, matching AutoJs6 scripts and imported by module names such as autojs6:util
-* `Fix` web.cancelFileChooser() called right after chooseFiles() could leave the file chooser open
-* `Improvement` jsox and byte-unit conversion results and errors now match AutoJs6 scripts, and jsox.extend/extendAll extend Math, Array and Number of the current thread directly
 
 ##### For more release history
 
