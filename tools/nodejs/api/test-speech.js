@@ -24,11 +24,18 @@ function fixture(hook) {
     if (method === 'uploadBegin') { const id = 'upload-' + ++next; uploads.set(id, {size: args[1], bytes: Buffer.alloc(0)}); return {id}; }
     if (method === 'uploadChunk') { const upload = uploads.get(args[1]); assert.equal(args[2], upload.bytes.length); upload.bytes = Buffer.concat([upload.bytes, Buffer.from(args[3], 'base64')]); return true; }
     if (method === 'uploadDiscard') return uploads.delete(args[1]);
-    if (method === 'cancel') { send(args[0], args[1], 'reject', {code: 'SESSION_CANCELLED', message: 'cancelled'}); return true; }
+    if (method === 'cancel') {
+      // The host ends a cancelled resident watch with an end event, every other job with a rejection.
+      if (jobs.get(args[1])?.name === 'resident.watch') send(args[0], args[1], 'end', {reason: 'cancelled'});
+      else send(args[0], args[1], 'reject', {code: 'SESSION_CANCELLED', message: 'cancelled'});
+      return true;
+    }
     assert.equal(method, 'start');
     const [client, name, input] = args, id = 'op-' + ++next;
     jobs.set(id, {client, name, input});
-    if (hook && await hook({client, name, input, id, send, uploads}) === false) return {id, kind: 'operation'};
+    const hooked = hook && await hook({client, name, input, id, send, uploads});
+    if (hooked === false) return {id, kind: 'operation'};
+    if (hooked && typeof hooked === 'object') return hooked;
     if (name === 'listen' || name === 'wake') {
       send(client, id, 'ready', {sessionId: 'plugin-' + id, modelId: 'model'});
       return {id, kind: name, source: input[0]?.source || 'mic', keywords: name === 'wake' ? [input[0]] : null, startedAt: Date.now()};
@@ -144,5 +151,119 @@ test('a result arriving after the caller deadline rejects even if the native ope
     if (name === 'capabilities') await new Promise(resolve => setTimeout(resolve, 35));
   });
   await assert.rejects(f.speech.capabilities({timeoutMs: 10}), {code: 'TIMEOUT'});
+  await f.speech.close();
+});
+
+const until = async (condition, label) => {
+  for (let n = 0; n < 200 && !condition(); n++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert(condition(), label);
+};
+const watches = f => [...f.jobs].filter(([, job]) => job.name === 'resident.watch').map(([id]) => id);
+const cancelled = (f, id) => f.calls.some(x => x.method === 'cancel' && x.args[1] === id);
+
+test('contract v3: prepare, release and the lease of a keepLoaded session pass through the facade', async () => {
+  const f = fixture(({client, name, input, id, send}) => {
+    if (name === 'prepare' || name === 'prepareAsync') { send(client, id, 'resolve', {leaseId: 'lease-' + name, modelId: input[0].model ?? null, loadMillis: 12}); return false; }
+    if (name === 'release') { send(client, id, 'resolve', input[0] === null ? 2 : input[0] === 'lease-prepare'); return false; }
+    if (name === 'listen') {
+      send(client, id, 'ready', {sessionId: 'plugin-' + id, modelId: 'asr', leaseId: 'lease-keep'});
+      return {id, kind: 'listen', source: 'mic', keywords: null, startedAt: Date.now()};
+    }
+  });
+  assert.deepEqual(await f.speech.prepare({model: 'asr', kind: 'asr'}), {leaseId: 'lease-prepare', modelId: 'asr', loadMillis: 12});
+  assert.deepEqual(await f.speech.prepareAsync(), {leaseId: 'lease-prepareAsync', modelId: null, loadMillis: 12});
+  assert.deepEqual([...f.jobs.values()].filter(x => x.name.startsWith('prepare')).map(x => x.input), [[{model: 'asr', kind: 'asr'}], [{}]]);
+  assert.throws(() => f.speech.prepare('asr'), {code: 'INVALID_OPTIONS'});
+  assert.equal(await f.speech.release('lease-prepare'), true);
+  assert.equal(await f.speech.release('lease-of-someone-else'), false);
+  assert.equal(await f.speech.release(), 2); assert.equal(await f.speech.release(null), 2);
+  assert.deepEqual([...f.jobs.values()].filter(x => x.name === 'release').map(x => x.input), [['lease-prepare'], ['lease-of-someone-else'], [null], [null]]);
+  const session = await f.speech.listen({keepLoaded: 30});
+  assert.equal([...f.jobs.values()].find(x => x.name === 'listen').input[0].keepLoaded, 30);
+  assert.equal((await waitEvent(session, 'ready')).leaseId, 'lease-keep');
+  await f.speech.close();
+});
+
+test('resident members resolve asynchronously and enabled never rejects', async () => {
+  let refuse = false;
+  const f = fixture(({client, name, id, send}) => {
+    if (name === 'resident.get') { send(client, id, 'resolve', {enabled: true, rules: [{keyword: 'hello', action: 'open'}]}); return false; }
+    if (name === 'resident.enable' || name === 'resident.disable') { send(client, id, 'resolve', {started: name.endsWith('enable'), restartNeeded: false}); return false; }
+    if (name === 'resident.enabled') {
+      if (refuse) send(client, id, 'reject', {code: 'PLUGIN_UNAVAILABLE', message: 'no plugin'}); else send(client, id, 'resolve', true);
+      return false;
+    }
+  });
+  const resident = f.speech.resident;
+  assert(Object.isFrozen(resident)); assert.equal(typeof Object.getOwnPropertyDescriptor(resident, 'enabled').get, 'function');
+  assert.deepEqual(await resident.get(), {enabled: true, rules: [{keyword: 'hello', action: 'open'}]});
+  const rules = ['hello', {keyword: 'run it', action: 'script', script: 'a.js', arguments: '1'}];
+  assert.deepEqual(await resident.set(rules), [rules]); assert.deepEqual(await resident.set({rules}), [{rules}]);
+  assert.throws(() => resident.set([() => 1]), {code: 'INVALID_OPTIONS'});
+  assert.throws(() => resident.set({rules: [Infinity]}), {code: 'INVALID_OPTIONS'});
+  assert.deepEqual(await resident.enable(), {started: true, restartNeeded: false});
+  assert.deepEqual(await resident.disable(), {started: false, restartNeeded: false});
+  const on = resident.enabled; assert(on instanceof Promise); assert.equal(await on, true);
+  refuse = true; assert.equal(await resident.enabled, false);
+  await f.speech.close();
+});
+
+test('resident hit listeners share one watch that the last listener ends', async () => {
+  const f = fixture(({client, name, id, send}) => {
+    if (name !== 'resident.watch') return;
+    send(client, id, 'ready', null); return {id, kind: 'resident'};
+  });
+  const resident = f.speech.resident, seen = [];
+  const a = hit => seen.push('a:' + hit.keyword), b = hit => seen.push('b:' + hit.keyword);
+  assert.throws(() => resident.on('wake', a), {code: 'INVALID_OPTIONS'});
+  assert.throws(() => resident.on('hit', 'a'), {code: 'INVALID_OPTIONS'});
+  assert.throws(() => resident.off('end'), {code: 'INVALID_OPTIONS'});
+  assert.equal(await resident.on('hit', a), undefined); assert.equal(await resident.on('hit', b), undefined);
+  const [first] = watches(f); assert.equal(watches(f).length, 1);
+  const {client} = f.jobs.get(first);
+  f.send(client, first, 'hit', {keyword: 'hello', action: 'open', timeMillis: 1});
+  await until(() => seen.length === 2, 'both listeners hear the hit'); assert.deepEqual(seen, ['a:hello', 'b:hello']);
+  await resident.off('hit', a); assert(!cancelled(f, first), 'a remaining listener keeps the watch');
+  f.send(client, first, 'hit', {keyword: 'again', action: 'notify', timeMillis: 2});
+  await until(() => seen.length === 3, 'the remaining listener hears the hit'); assert.equal(seen[2], 'b:again');
+  await resident.off('hit', b); assert(cancelled(f, first), 'the last listener ends the watch');
+  await resident.off('hit', b);
+  await resident.on('hit', a); await resident.on('hit', b);
+  const second = watches(f)[1]; assert(second && second !== first, 'a new listener registers a new watch');
+  await resident.off('hit'); assert(cancelled(f, second), 'off without a listener removes every listener');
+  await f.speech.close();
+});
+
+test('a refused resident watch removes its listener and close ends a running watch', async () => {
+  let refusals = 1;
+  const f = fixture(({client, name, id, send}) => {
+    if (name !== 'resident.watch') return;
+    if (refusals-- > 0) {
+      send(client, id, 'error', {code: 'FEATURE_UNAVAILABLE', message: 'not offered'}); send(client, id, 'end', {reason: 'error'});
+    } else send(client, id, 'ready', null);
+    return {id, kind: 'resident'};
+  });
+  const seen = [], listener = hit => seen.push(hit.keyword);
+  await assert.rejects(f.speech.resident.on('hit', listener), error => error instanceof f.speech.SpeechError && error.code === 'FEATURE_UNAVAILABLE');
+  await f.speech.resident.on('hit', listener);
+  const [, id] = watches(f), {client} = f.jobs.get(id);
+  f.send(client, id, 'hit', {keyword: 'once', action: 'open', timeMillis: 3});
+  await until(() => seen.length === 1, 'the hit arrives once'); assert.deepEqual(seen, ['once'], 'the refused registration left no listener behind');
+  await f.speech.close(); assert.equal(f.clients.size, 0);
+  await f.speech.resident.off('hit', listener); assert(!cancelled(f, id), 'close already ended the watch');
+});
+
+test('hosts without speech contract version 3 answer FEATURE_UNAVAILABLE', async () => {
+  const v3 = ['prepare', 'prepareAsync', 'release', 'resident.get', 'resident.set', 'resident.enable', 'resident.disable', 'resident.enabled', 'resident.watch'];
+  const f = fixture(({name}) => { if (v3.includes(name)) throw new Error('java.lang.IllegalArgumentException: Unknown speech operation: ' + name); });
+  await assert.rejects(f.speech.prepare(), error => error.code === 'FEATURE_UNAVAILABLE' && error.message.includes('speech.prepare requires AutoJs6 6.8.1'));
+  await assert.rejects(f.speech.release(), {code: 'FEATURE_UNAVAILABLE'});
+  await assert.rejects(f.speech.resident.get(), {code: 'FEATURE_UNAVAILABLE'});
+  await assert.rejects(f.speech.resident.set(['hello']), {code: 'FEATURE_UNAVAILABLE'});
+  assert.equal(await f.speech.resident.enabled, false);
+  const listener = () => {};
+  await assert.rejects(f.speech.resident.on('hit', listener), {code: 'FEATURE_UNAVAILABLE'});
+  await f.speech.resident.off('hit', listener); assert(!f.calls.some(x => x.method === 'cancel'));
+  assert.deepEqual(await f.speech.capabilities(), [], 'the client stays usable');
   await f.speech.close();
 });
