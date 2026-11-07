@@ -132,6 +132,7 @@ AutoJs6 플러그인 센터에서 플러그인을 설치하고 활성화한 뒤 
 * `추가` 카메라 세션이 닫히면 close 이벤트가 이유 (script, host, pluginUi, cameraDisconnected, policy, error)를 알림; 사용자가 3-Prism Camera 화면에서 카메라를 넘겨받으면 (pluginUi) 이번 실행도 함께 종료되며 AutoJs6 스크립트와 동일
 * `추가` Node.js 및 Worker의 video / audio 모듈이 AutoJs6 스크립트와 일치 (AutoJs6 6.8.1 이상 필요, 자르기와 변환 등 가공에는 3-Slate Studio도 필요): 화면 녹화와 녹음, 미디어 정보, 자르기, 이어 붙이기, 속도 변경, 트랜스코딩, 프레임 추출, GIF 변환, 믹싱, 자막 등의 메서드와 Async 형태는 모두 Promise로 반환하며, 옵션의 onProgress로 진행 상황을 받고 onStop은 녹화나 녹음이 끝난 뒤 실행됨; 기능 선언은 AutoJs6 스크립트와 같아서 가공에는 media, 화면 녹화에는 screen_capture (소리도 녹음하면 media와 media.recording 추가), 녹음에는 media와 media.recording이 필요
 * `추가` Node.js 및 Worker의 speech.prepare / prepareAsync / release와 speech.resident가 AutoJs6 스크립트와 일치 (AutoJs6 6.8.1 이상과, 미리 불러오기와 상시 호출어를 지원하는 3-Macaw Speech 필요): prepare는 음성 엔진을 미리 불러오고, keepLoaded를 지정하면 스크립트가 끝난 뒤에도 불러온 상태를 유지하며, release는 유지 중인 엔진을 반납함; speech.resident는 상시 호출어와 그 동작을 읽고 쓰며, 상시 호출을 켜고 끄고, on('hit')으로 감지를 받음; 결과는 모두 Promise로 반환하며, 플러그인이나 AutoJs6가 지원하지 않으면 FEATURE_UNAVAILABLE로 거부하고 speech.resident.enabled는 false가 됨
+* `개선` video / audio의 TypeScript 선언을 3-Slate Studio 옵션과 항목별로 대조: 각 메서드의 옵션, 반환값, 타임라인 (compose) 필드에 정확한 타입이 지정되어 편집기에서 자동 완성과 검사가 가능; 플러그인이 받지 않는 형식 (frames의 webp 형식, frame / thumbnail의 height, toGif의 dither 문자열)은 선언에서 제거하고 flip에 both 추가; video.record는 크기를 지정하지 않으면 기기의 H.264 인코더 성능에 맞춘 기본 크기를 사용
 
 # v2.1.0
 
