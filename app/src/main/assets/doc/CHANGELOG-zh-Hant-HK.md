@@ -13,6 +13,7 @@
 * `新增` Node.js 與 Worker 的 video / audio 模塊與 AutoJs6 腳本一致 (需要 AutoJs6 6.8.1 或以上, 剪輯與轉換等加工另需 3-Slate Studio): 錄屏與錄音, 媒體資訊, 裁剪, 拼接, 變速, 轉碼, 抽幀, 轉 GIF, 混音與字幕等方法及其 Async 形態均以 Promise 返回, 選項中的 onProgress 接收進度, onStop 在錄製結束後執行; 能力聲明與 AutoJs6 腳本相同: 加工需要 media, 錄屏需要 screen_capture (錄聲音另需 media 與 media.recording), 錄音需要 media 與 media.recording
 * `新增` Node.js 與 Worker 的 speech.prepare / prepareAsync / release 與 speech.resident 與 AutoJs6 腳本一致 (需要 AutoJs6 6.8.1 或以上, 以及支援預先載入與常駐喚醒的 3-Macaw Speech): prepare 預先載入語音引擎, 加上 keepLoaded 時腳本結束後仍保持載入, release 歸還保持載入的引擎; speech.resident 讀寫常駐喚醒詞及其動作, 開關常駐喚醒, on('hit') 接收命中; 結果均以 Promise 返回, 插件或 AutoJs6 不支援時以 FEATURE_UNAVAILABLE 拒絕, speech.resident.enabled 此時為 false
 * `優化` video / audio 的 TypeScript 聲明逐項對照 3-Slate Studio 的選項: 每個方法的選項, 返回值與時間線 (compose) 的欄位都有確切類型, 編輯器能提示並檢查; 插件不支援的寫法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字串) 不再出現在聲明中, flip 可取 both; video.record 不指定尺寸時按裝置的 H.264 編碼器能力取預設尺寸
+* `優化` images.getScreenCaptureOptions 的 TypeScript 聲明增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他腳本, 執行或網頁共用屏幕捕獲會話, 以及會話當前的參與者數
 
 # v2.1.0
 
