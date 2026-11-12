@@ -869,6 +869,11 @@
         "providerOwner": "host_capability_provider"
       },
       {
+        "id": "pdf",
+        "aliases": [],
+        "providerOwner": "host_capability_provider"
+      },
+      {
         "id": "websocket",
         "aliases": [],
         "providerOwner": "host_capability_provider"
@@ -4171,6 +4176,34 @@
       },
       {
         "module": "media_studio",
+        "method": "close",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "pdf",
+        "method": "open",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "pdf",
+        "method": "start",
+        "requiredCapabilities": [
+          "files"
+        ],
+        "notes": "Per operation, as Rhino's pdf module (PdfScriptCapabilities.requiredFor): reading needs files; writing methods, renderToFile, extractImages, save and render without encoding 'base64' also need files.write; text with ocr true or 'always' also needs ocr; view and viewer sessions need files and ui."
+      },
+      {
+        "module": "pdf",
+        "method": "poll",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "pdf",
+        "method": "cancel",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "pdf",
         "method": "close",
         "requiredCapabilities": []
       },

@@ -8,9 +8,9 @@ const preload = part('  function __autojs6_worker_preload(', '  function __autoj
 const facade = part('  // Shared media studio facade', '  // End shared media studio facade.');
 const methodsOf = new Function(facade + '\nconst studio = __autojs6_create_media_studio(() => {}); return {video: Object.keys(studio.video), audio: Object.keys(studio.audio)};')();
 const createWorker = new Function('return (' + constructor + ')')();
-// Every factory parameter of the preload after createHostModules stays undefined except createMediaStudio.
+// Every factory parameter of the preload after createHostModules stays undefined except createMediaStudio (later ones are omitted).
 const parameters = preload.slice(preload.indexOf('(') + 1, preload.indexOf(')')).split(',').map(x => x.trim());
-assert.equal(parameters.at(-1), 'createMediaStudio');
+assert(parameters.includes('createMediaStudio'));
 const fillers = parameters.indexOf('createMediaStudio') - parameters.indexOf('createHostModules') - 1;
 assert(fillers > 0);
 const directory = path.resolve(__dirname, '../../../build/worker-media-studio-tests'); fs.mkdirSync(directory, {recursive: true});

@@ -272,6 +272,6 @@ test('speech analysis and speaker members run as operations', () => {
 test('the Worker table and the module tables list the facades', () => {
   assert(source.includes('gallery:Object.keys(__autojs6_limited_gallery())'));
   assert(source.includes('if(pluginFamily && methods.gallery) modules.set("gallery",pluginFamily.gallery);'));
-  assert(source.includes('__autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ");";'));
+  assert(source.includes('__autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ", " + __autojs6_create_pdf.toString() + ");";'));
   for (const module of ['gallery', 'batch_rename']) assert(source.includes(`message.module==="${module}" && message.method==="open"`));
 });

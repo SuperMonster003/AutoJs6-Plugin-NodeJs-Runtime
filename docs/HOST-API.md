@@ -122,6 +122,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `gallery` | open, start, poll, cancel, close (操作 pick, view, viewAsync, view.close, edit, convert, isAvailable) | 需 3-Maple Image 3.4.0 或以上; 插件缺失时 GalleryError 为 PLUGIN_UNAVAILABLE |
 | `camera` | open, start, poll, cancel, close, frame, recycle (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图); recycle 只凭 camera 能力回收本模块的帧与照片 (Q33 (a)) |
 | `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频" |
+| `pdf` | open, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, document.* 与 view.*) | 需 3-Paper PDF 1.0.0 或以上与宿主 6.8.1; 插件缺失时 PdfError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "PDF" |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
 
 截屏需声明 `screen_capture` 与 `image`。`await images.requestScreenCapture()` 打开宿主既有 Android 授权流程, 授权后才启动 mediaProjection 前台服务; `captureScreen` / `media_projection.nextImage` 返回宿主图片句柄。`saveImage(handle, path, {format, quality})` 保存 PNG/JPEG/WebP, 默认 PNG, quality 为 0..100。`images.stopScreenCapture()` / capturer.stop、系统撤销和脚本结束释放会话; 未授权捕获返回 `permission-denied`。图片延续每次执行默认 32 个活跃句柄的既有限制, recycle 或执行结束释放。M14.1 未授权回归与真实授权链均已验收: 2026-09-10 Sony XQ-DQ72 返回 1096x2560 截图, PNG 尺寸与设备分辨率一致, 裁剪模板回读匹配到 (468,1220), 偏差 0 px。
@@ -256,6 +257,20 @@ await console.hide();
 - 轮询失败时等待中的调用以该错误 reject, 下一次调用打开新客户端; Worker 退出关闭它打开的客户端.
 
 回归: `node --test tools/nodejs/api/test-media-studio.js tools/nodejs/api/test-worker-media-studio.js`.
+
+## PDF (2026-11-12, 3-Paper PDF P1.5)
+
+`pdf` / `autojs6:pdf` (3-Paper PDF 看板 Q28 (A)), 以及 `$autojs.pdf` 与 `autojs6:compat` 的同名成员, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.pdf` 共用同一门面. 宿主桥模块 `pdf`, 每次执行一个客户端 (open / start / poll / cancel / close), start 的操作名即 Rhino 的方法名 (`text`, `document.save`, `view.goTo` 等).
+
+- 成员: 与 Rhino `pdf` 的 45 个导出相同: isAvailable, info, text, outline, search, render, renderToFile, images, extractImages, merge, split, extract, delete, reorder, rotate, fromImages, fromText, fromHtml, encrypt, decrypt, open, view, 各带 xxxAsync, 以及 PdfError. 同步名与 xxxAsync 都返回 Promise, 参数个数, 参数, 选项与错误码同 Rhino; 个数不符时以 INVALID_ARGUMENT reject, 不同步抛出.
+- 返回值: text 为 `{texts, pages, sources}` (Q22 (A)); render 默认写 PNG 到 `<cwd>/.pdf-render/`, 返回 `{path, width, height, format, sizeBytes}`, `encoding: 'base64'` 时返回 `{base64, width, height, format, sizeBytes}` (上限 16 MiB, 超出为 LIMIT_EXCEEDED); 其余与 Rhino 相同 (info 的 PdfInfo, 写操作的 `{path, pageCount, sizeBytes, warnings}`, split / extractImages 的 `{paths, warnings}`).
+- 能力 (按调用声明, 与宿主 PdfScriptCapabilities.requiredFor 同表): 全部调用需 `files` (含 isAvailable); 写操作, renderToFile, extractImages, document.save 与不带 `encoding: 'base64'` 的 render 另需 `files.write`; `ocr` 为 true 或 'always' 的 text 另需 `ocr`; view 与查看器会话需 `files` 与 `ui`. 缺能力时宿主报 `ERR_AUTOJS6_CAPABILITY_NOT_DECLARED`, 门面保留 capability / missingCapabilities.
+- 取消与进度: 每个返回的 Promise 带不可枚举的 `cancel()`, 调用进行中返回 true, 该调用以 CANCELLED reject, 宿主取消任务. `options.onProgress` 留在本线程, 收到 `{opId, percent, stage, current, total}`; 它抛出 (或返回的 Promise reject) 时取消任务, 调用以该错误 reject. 其他参数须为 JSON 值, 否则为 INVALID_ARGUMENT.
+- 文档: open 返回冻结的 PdfDocument (`path`, `pageCount`, `isClosed`, info, pageSize, text, outline, search, render, renderToFile, images, extractImages, save 及其 Async, close). close 幂等且总是 resolve, 之后的调用为 SESSION_CLOSED; 执行结束时宿主关闭脚本未关的文档. 打开的文档不阻止执行结束.
+- 查看器: view 返回冻结的 PdfViewSession (`path`, `page`, `pageCount`, `isClosed`, `reason`, on / addListener, once, off / removeListener, removeAllListeners, listenerCount, goTo, state, close). 事件 `page` 为 `{page, pageCount}`, `close` 为 `{reason}`; 没有监听器时每个事件名最多缓存 32 条, 添加监听器后回放. goTo 与 close 解析为会话本身, state 返回 `{page, pageCount, zoom, token, visible}`. `close()` 把查看器留给用户, `close({finish: true})` 结束它, 随后收到 close 事件. 查看器打开期间脚本保持运行; 脚本不取的事件积压到 1024 条时宿主以 `reason` 为 `overflow` 结束查看器 (Q27 (A)).
+- 错误: 调用结果的失败为 PdfError (`code`, `message` 不可枚举, toString 为 `PdfError [CODE]: message`), 请求本身被拒时宿主错误码 `ERR_AUTOJS6_PDF_<code>` 去掉前缀后作为 code. 轮询失败时等待中的调用以该错误 reject, 打开的查看器以 `reason` `error` 结束, 下一次调用打开新客户端; Worker 退出关闭它打开的客户端.
+
+回归: `node --test tools/nodejs/api/test-pdf.js tools/nodejs/api/test-worker-pdf.js`.
 
 ## 五. 文件访问与工作区传输
 

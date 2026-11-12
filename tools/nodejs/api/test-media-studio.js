@@ -207,7 +207,7 @@ test('video and audio are wired into the Node tables, Workers and the capability
   assert(source.includes('audio:Object.keys(__autojs6_create_media_studio(()=>{}).audio),'));
   assert(source.includes('if(createMediaStudio && (methods.video || methods.audio)){'));
   assert(source.includes('message.module==="media_studio" && message.method==="open"'));
-  assert(source.includes('__autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ");";'));
+  assert(source.includes('__autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ", "'));
   assert.equal(source.split('video: __autojs6_limited_media_studio().video,').length - 1, 2);
   assert.equal(source.split('audio: __autojs6_limited_media_studio().audio,').length - 1, 2);
   assert(source.includes('video: function() { return __autojs6_limited_media_studio().video; },'));
