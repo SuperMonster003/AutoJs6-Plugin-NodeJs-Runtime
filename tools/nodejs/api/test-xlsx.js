@@ -596,6 +596,37 @@ test('view answers a SheetViewSession: buffered select events, update / select /
   assert.equal(f.started('view.close').length, 1, 'closing a closed session does nothing');
 });
 
+test('the batch 5 keys reach the host as given and a viewer taken over ends with reason replaced (3-Tally Q30 (b), Q31 (c), Q35 (a), Q36 (b))', async () => {
+  const f = fixture();
+  for (const options of [{outputPassword: 's3cret'}, {outputPassword: null}, {outputPassword: ''}, {outputPassword: undefined, header: false}]) {
+    await f.xlsx.merge(['a.xlsx', 'b.xlsx'], 'c.xlsx', options);
+  }
+  assert.deepEqual(f.started('merge').map(x => x.args[2][2]), [{outputPassword: 's3cret'}, {outputPassword: null}, {outputPassword: ''}, {header: false}]);
+  await f.xlsx.splitAsync('a.xlsx', 'out', {by: {rows: 100}, header: false});
+  await f.xlsx.split('a.xlsx', null, {by: {column: 'C'}, header: true});
+  assert.deepEqual(f.started('split').map(x => x.args[2]), [['a.xlsx', 'out', {by: {rows: 100}, header: false}], ['a.xlsx', null, {by: {column: 'C'}, header: true}]]);
+  const first = await f.xlsx.view('a.xlsx', {selectable: 'cell'});
+  const second = await f.xlsx.view([['x']], {selectable: 'none'});
+  const third = await f.xlsx.view('b.xlsx', {selectable: true});
+  const views = f.started('view');
+  assert.deepEqual(views.map(x => x.args[2][1]), [{selectable: 'cell'}, {selectable: 'none'}, {selectable: true}]);
+  const reasons = [];
+  first.on('close', event => reasons.push(event.reason));
+  f.send(views[0].args[0], views[0].id, 'event', {type: 'close', reason: 'replaced'});
+  await until(() => reasons.length === 1, 'replaced');
+  assert.equal(first.isClosed, true); assert.equal(first.reason, 'replaced');
+  await assert.rejects(first.state(), {code: 'SESSION_CLOSED'});
+  assert.equal(await first.close(), first);
+  assert.equal(f.started('view.close').length, 0, 'closing a replaced session does nothing');
+  assert.equal(second.isClosed, false);
+  assert.equal(await second.select(2), second);
+  assert.deepEqual(f.started('view.select')[0].args[2], [views[1].id, 2]);
+  // The user closes the viewer: the sessions still open end, and with them the keep-alive of the script.
+  for (const view of views.slice(1)) f.send(view.args[0], view.id, 'event', {type: 'close', reason: 'closed'});
+  await until(() => second.isClosed && third.isClosed, 'closed');
+  assert.equal(second.reason, 'closed');
+});
+
 test('close() without finish leaves the viewer to the user: no close event, the session detaches', async () => {
   const f = fixture();
   const session = await f.xlsx.viewAsync('a.xlsx');

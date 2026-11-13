@@ -191,11 +191,19 @@ declare module "xlsx" {
         header?: boolean;
         sheetNames?: string[];
         passwords?: Record<string, string> | Array<string | null>;
+        /**
+         * Encrypts an xlsx, xlsm or xls output with this password; `null` or `''` writes it unencrypted. Left out, the
+         * password of the first input opened with one encrypts the output, with a warning. Not available for a csv or tsv
+         * output.
+         */
+        outputPassword?: string | null;
     }
 
     interface SplitOptions extends PasswordOptions {
         by?: 'sheet' | { rows: number } | { column: string };
         namePattern?: string;
+        /** false: row 1 is a data row, not a header repeated atop every output of a split by rows or by column. */
+        header?: boolean;
     }
 
     interface DedupeOptions extends PasswordOptions {
@@ -227,7 +235,8 @@ declare module "xlsx" {
         sheet?: SheetRef;
         header?: boolean | string[];
         columns?: string[];
-        selectable?: boolean;
+        /** true is 'row', false 'none' (the default); 'cell' selects single cells, `col` of the select event names the column. */
+        selectable?: boolean | 'row' | 'cell' | 'none';
     }
 
     interface API {
@@ -277,7 +286,11 @@ declare module "xlsx" {
         /** A streaming writer (xlsx, csv or tsv); the end of the execution discards an unfinished file. */
         createWriter(output: string, options?: WriterOptions | null): XlsxPromise<Writer>;
         createWriterAsync(output: string, options?: WriterOptions | null): XlsxPromise<Writer>;
-        /** Opens the plugin's viewer on a file or on rows; an open session keeps the script alive until its `close` event. */
+        /**
+         * Opens the plugin's viewer on a file or on rows; an open session keeps the script alive until its `close` event.
+         * While the viewer shows the previous session of the same thread (the main thread or one Worker), the new one replaces it in place (AutoJs6 need not be
+         * in the foreground) and the previous session ends with reason 'replaced'.
+         */
         view(pathOrRows: string | Rows, options?: ViewOptions | null): XlsxPromise<SheetViewSession>;
         viewAsync(pathOrRows: string | Rows, options?: ViewOptions | null): XlsxPromise<SheetViewSession>;
     }
