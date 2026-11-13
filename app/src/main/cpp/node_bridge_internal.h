@@ -163,6 +163,7 @@ struct OutputMethods {
     jmethodID stdoutMethod = nullptr;
     jmethodID stderrMethod = nullptr;
     jmethodID stdinStateMethod = nullptr;
+    jmethodID inspectorSignalMethod = nullptr;
 };
 
 struct UvHandleDiagnosticSample {
@@ -288,6 +289,11 @@ public:
         methods_.stdoutMethod = env->GetMethodID(sinkClass_, "onStdout", "([B)V");
         methods_.stderrMethod = env->GetMethodID(sinkClass_, "onStderr", "([B)V");
         methods_.stdinStateMethod = env->GetMethodID(sinkClass_, "onStdinState", "([B)V");
+        // Optional (3-Probe debug launch): a sink class without it simply drops the signal.
+        methods_.inspectorSignalMethod = env->GetMethodID(sinkClass_, "onInspectorSignal", "([B)V");
+        if (methods_.inspectorSignalMethod == nullptr && env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
         if (methods_.stdoutMethod == nullptr || methods_.stderrMethod == nullptr) {
             throwJava(env, "java/lang/NoSuchMethodError", "OutputSink must implement onStdout([B)V and onStderr([B)V");
         }
@@ -310,6 +316,11 @@ public:
 
     void emitStdinState(bool ready) const {
         emit(methods_.stdinStateMethod, ready ? "true" : "false", ready ? 4 : 5);
+    }
+
+    // Synchronous on the calling (main JS) thread, so Java sees "waiting" before the bootstrap blocks.
+    void emitInspectorSignal(const char* bytes, size_t length) const {
+        emit(methods_.inspectorSignalMethod, bytes, length);
     }
 
     void release(JNIEnv* env) {

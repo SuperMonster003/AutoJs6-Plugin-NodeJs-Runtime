@@ -118,6 +118,7 @@ public class NodeJsRuntimePluginService extends Service {
             CAPABILITY_PROCESS_RESTART_CANCELLATION,
             NodeJsRuntimeContract.CAPABILITY_SCOPED_WORKSPACE_ARCHIVE_TRANSPORT,
             NodeJsRuntimeContract.CAPABILITY_NODE_CLI,
+            NodeJsRuntimeContract.CAPABILITY_INSPECTOR_DEBUG_LAUNCH,
     };
 
     private final Object runtimeLifecycleLock = new Object();
@@ -254,6 +255,8 @@ public class NodeJsRuntimePluginService extends Service {
                         );
                     } else if (completionState == NodeRuntimeExecutionGate.Lease.State.CANCELLED) {
                         markResultCancelled(result);
+                    } else if (completionState == NodeRuntimeExecutionGate.Lease.State.INSPECTOR_WAIT_TIMED_OUT) {
+                        bundles.markResultInspectorWaitTimedOut(result, lease.inspectorWaitTimeoutMs);
                     }
                     return result;
                 } finally {
@@ -585,6 +588,16 @@ public class NodeJsRuntimePluginService extends Service {
                     NodeJsRuntimeContract.CONTRACT_VERSION
             );
         }
+        String debugLaunchProblem = NodeInspectorDebugLaunch.invalidReason(request);
+        if (debugLaunchProblem != null) {
+            return bundles.failureBundle(
+                    request,
+                    startedAt,
+                    debugLaunchProblem,
+                    null,
+                    "ERR_AUTOJS6_NODE_PLUGIN_INVALID_REQUEST"
+            );
+        }
 
         IBinder requestedModuleSourceProvider = request.getBinder(
                 PluginModuleSourceProviderFileTransportSession.KEY_PROVIDER_BINDER
@@ -708,6 +721,24 @@ public class NodeJsRuntimePluginService extends Service {
             return;
         }
         Log.w(TAG, "Execution " + executionId + " exceeded its wall-clock budget; stopping it.");
+        dispatchDeadlineStop(executionId, "timeout");
+    }
+
+    /**
+     * 3-Probe debug launch "fail" deadline (Q32 = A, Q50): no frontend attached in time, so the
+     * waiting execution is stopped through the same cooperative stop as a wall-clock timeout (about
+     * 20 ms while waiting, no process restart) and reports ERR_AUTOJS6_NODE_INSPECTOR_WAIT_TIMEOUT.
+     */
+    void handleInspectorWaitTimeout(NodeInspectorDebugLaunch launch) {
+        if (!executionGate.requestInspectorWaitTimeout(launch.executionId, launch.waitMs)) {
+            return;
+        }
+        Log.w(TAG, "No debugger frontend attached to execution " + launch.executionId
+                + " within " + launch.waitMs + "ms; stopping it.");
+        dispatchDeadlineStop(launch.executionId, "inspector-wait-timeout");
+    }
+
+    private void dispatchDeadlineStop(String executionId, String reason) {
         boolean stopDispatched;
         try {
             stopDispatched = NativeNodeEmbeddedRuntimeBridge.requestScriptStop(
@@ -715,16 +746,16 @@ public class NodeJsRuntimePluginService extends Service {
                     executionId
             );
         } catch (Throwable error) {
-            Log.w(TAG, "Timeout stop dispatch failed; falling back to process restart.", error);
+            Log.w(TAG, "Deadline stop dispatch failed; falling back to process restart.", error);
             stopDispatched = false;
         }
         if (!stopDispatched) {
             if (executionGate.requestCancellation(executionId)) {
-                scheduleDedicatedRuntimeProcessRestart("timeout:" + executionId);
+                scheduleDedicatedRuntimeProcessRestart(reason + ":" + executionId);
             }
             return;
         }
-        Log.i(TAG, "Timeout stop dispatched for execution " + executionId);
+        Log.i(TAG, "Deadline stop (" + reason + ") dispatched for execution " + executionId);
         scheduleCooperativeStopFallback(executionId);
     }
 
@@ -808,11 +839,14 @@ public class NodeJsRuntimePluginService extends Service {
         return false;
     }
 
-    StreamingOutputSink installOutputStreamSink(INodeJsRuntimeCallback callback) {
-        if (callback == null) {
+    StreamingOutputSink installOutputStreamSink(
+            INodeJsRuntimeCallback callback,
+            NodeInspectorDebugLaunch debugLaunch
+    ) {
+        if (callback == null && debugLaunch == null) {
             return null;
         }
-        StreamingOutputSink sink = new StreamingOutputSink(callback);
+        StreamingOutputSink sink = new StreamingOutputSink(callback, debugLaunch);
         NativeNodeEmbeddedRuntimeBridge.setOutputStreamSink(this, sink);
         return sink;
     }
@@ -829,16 +863,30 @@ public class NodeJsRuntimePluginService extends Service {
     final class StreamingOutputSink implements NativeNodeEmbeddedRuntimeBridge.OutputSink {
 
         private final INodeJsRuntimeCallback callback;
+        private final NodeInspectorDebugLaunch debugLaunch;
         private final Utf8StreamDecoder stdoutDecoder = new Utf8StreamDecoder();
         private final Utf8StreamDecoder stderrDecoder = new Utf8StreamDecoder();
         private final AtomicBoolean delivered = new AtomicBoolean(false);
 
-        StreamingOutputSink(INodeJsRuntimeCallback callback) {
+        StreamingOutputSink(INodeJsRuntimeCallback callback, NodeInspectorDebugLaunch debugLaunch) {
             this.callback = callback;
+            this.debugLaunch = debugLaunch;
         }
 
         boolean deliveredAnything() {
             return delivered.get();
+        }
+
+        @Override
+        public void onInspectorSignal(byte[] signal) {
+            if (debugLaunch != null) {
+                debugLaunch.onSignal(
+                        signal,
+                        callback,
+                        processHandler,
+                        NodeJsRuntimePluginService.this::handleInspectorWaitTimeout
+                );
+            }
         }
 
         @Override
@@ -850,7 +898,7 @@ public class NodeJsRuntimePluginService extends Service {
         @Override
         public void onStdout(byte[] chunk) {
             String text = stdoutDecoder.decode(chunk);
-            if (!text.isEmpty()) {
+            if (!text.isEmpty() && callback != null) {
                 delivered.set(true);
                 notifyEvent(callback, NodeJsRuntimeContract.EVENT_STDOUT, "INFO", text);
             }
@@ -859,7 +907,7 @@ public class NodeJsRuntimePluginService extends Service {
         @Override
         public void onStderr(byte[] chunk) {
             String text = stderrDecoder.decode(chunk);
-            if (!text.isEmpty()) {
+            if (!text.isEmpty() && callback != null) {
                 delivered.set(true);
                 notifyEvent(callback, NodeJsRuntimeContract.EVENT_STDERR, "ERROR", text);
             }

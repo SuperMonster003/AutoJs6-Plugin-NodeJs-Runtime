@@ -40,6 +40,8 @@ final class NodePluginScriptExecution {
         PluginWorkspaceArchiveSession workspaceSession = null;
         boolean nativeDispatchStarted = false;
         NodeJsRuntimePluginService.StreamingOutputSink streamSink = null;
+        // 3-Probe debug launch (P6.2): request validation already rejected malformed keys.
+        NodeInspectorDebugLaunch debugLaunch = NodeInspectorDebugLaunch.fromRequest(request);
         boolean typeScriptPrecompiledSnapshot = request.getBoolean(
                 NodeJsRuntimeContract.KEY_TYPESCRIPT_PRECOMPILED_SNAPSHOT,
                 false
@@ -219,6 +221,17 @@ final class NodePluginScriptExecution {
                 );
                 moduleSourceProviderSession.start();
             }
+            if (debugLaunch != null) {
+                runtimeModuleSources = withRuntimeModuleSource(
+                        runtimeModuleSources,
+                        NodeInspectorDebugLaunch.RUNTIME_MODULE_NAME,
+                        debugLaunch.configJson()
+                );
+            } else if (runtimeModuleSources.containsKey(NodeInspectorDebugLaunch.RUNTIME_MODULE_NAME)) {
+                // Only the plugin itself turns an execution into a debug launch.
+                runtimeModuleSources = new LinkedHashMap<>(runtimeModuleSources);
+                runtimeModuleSources.remove(NodeInspectorDebugLaunch.RUNTIME_MODULE_NAME);
+            }
 
             runtimeModuleSources =
                     NodeJsRuntimePluginService.prepareTypeScriptRuntimeModuleSourcesForNative(
@@ -230,7 +243,7 @@ final class NodePluginScriptExecution {
 
             long nativeCallStartedAt = SystemClock.elapsedRealtime();
             nativeDispatchStarted = true;
-            streamSink = service.installOutputStreamSink(callback);
+            streamSink = service.installOutputStreamSink(callback, debugLaunch);
             String[] nativePayload;
             try {
                 nativePayload = NativeNodeEmbeddedRuntimeBridge.runEmbeddedScript(
@@ -249,7 +262,8 @@ final class NodePluginScriptExecution {
                         // explicit values so diagnostics and test fixtures can
                         // exercise policy-denied paths without build flags.
                         request.getBoolean(NodeJsRuntimeContract.KEY_RAW_NODE_NETWORK_MODULES_ENABLED, true),
-                        request.getBoolean(
+                        // A debug launch implies the Inspector (the host forces it too).
+                        debugLaunch != null || request.getBoolean(
                                 NodeJsRuntimeContract.KEY_INSPECTOR_ENABLED,
                                 false
                         ),
@@ -262,11 +276,17 @@ final class NodePluginScriptExecution {
                 if (streamSink != null) {
                     service.clearOutputStreamSink();
                 }
+                if (debugLaunch != null) {
+                    debugLaunch.close();
+                }
             }
             nativePayload = appendNativePayload(
                     nativePayload,
                     nativePayloadFromMap(startupEnvironment.diagnostics())
             );
+            if (debugLaunch != null) {
+                nativePayload = appendNativePayload(nativePayload, debugLaunch.nativePayload());
+            }
             long nativeCallFinishedAt = SystemClock.elapsedRealtime();
             service.commitWorkspaceIfProcessStable(workspaceSession);
             long workspaceCommitFinishedAt = SystemClock.elapsedRealtime();

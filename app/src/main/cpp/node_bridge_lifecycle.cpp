@@ -1533,9 +1533,20 @@ void runEmbeddedScriptNodeLifecycle(
                 v8::MaybeLocal<v8::Value> result = loadEnvironmentSource(
                         environment,
                         source,
-                        [&](node::Environment*, v8::Local<v8::Value>, v8::Local<v8::Value>) {
+                        [&](node::Environment*, v8::Local<v8::Value>, v8::Local<v8::Value> internalRequire) {
                             // Node initialization up to the embedder entry, before compiling our runtime JS.
                             putPayload(payload, "timing.node_bootstrap.ms", elapsedMs(loadEnvironmentStartedAt));
+                            // The 3-Probe debug launch arms an ESM break on start through Node's own
+                            // --inspect-brk path in ModuleJob, which only this preload require reaches.
+                            // The runtime JS takes it before any user code runs and deletes the global.
+                            if (inspectorEnabled && internalRequire->IsFunction()) {
+                                context->Global()->DefineOwnProperty(
+                                        context,
+                                        v8::String::NewFromUtf8Literal(isolate, "__autojs6_host_internal_require"),
+                                        internalRequire,
+                                        v8::DontEnum
+                                ).FromMaybe(false);
+                            }
                         }
                 );
                 const bool resultEmpty = result.IsEmpty();

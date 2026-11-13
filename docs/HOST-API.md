@@ -421,9 +421,48 @@ M23.5 起, `inspectorEnabled` 是默认 false 的请求级开关, Debug 与签�
 
 `inspector` 与 `inspector/promises` 返回 Node 自身模块, CJS/ESM、`process.getBuiltinModule` 以及 Worker 使用同一套入口规则. 未开启时 `inspector.url()` 返回 undefined, `open` 和 Session 构造报 `ERR_AUTOJS6_BUILTIN_DISABLED`; 环境不创建 Inspector agent. 显式启用后可以使用原生 Callback/Promise Session、CPU Profiler 和 HeapProfiler. `open` 强制绑定 `127.0.0.1`, 接受 localhost 别名, 拒绝其他地址与 `wait=true`; `waitForDebugger` 的阻塞等待也不可用. `NODE_OPTIONS=--inspect*` 继续遵循既有启动环境处理.
 
+2.2.0 起旧式内部绑定 `process.binding("inspector")` 遵守同一规则 (3-Probe Q51): 引导时插件先取走 Node 的原语, 再把绑定上的 `open` / `waitForDebugger` / `callAndPauseOnStart` 换成限制版. `open` 只监听 127.0.0.1 (其他地址报 `ERR_INVALID_ARG_VALUE`), `waitForDebugger` 直接报 `ERR_INVALID_ARG_VALUE` 而不阻塞, `callAndPauseOnStart` 第一个参数不是函数时报 `ERR_INVALID_ARG_VALUE` (Node 原语对此会 abort 整个槽进程), 是函数时照常调用; 未开启时 `open` 与 `callAndPauseOnStart` 报 `ERR_AUTOJS6_BUILTIN_DISABLED`. 此前脚本可以经该绑定监听 `0.0.0.0` (XQ-AT72 上修复前的 2.2.0 构建实测得到 `ws://0.0.0.0:<端口>`). Worker 的预载同样替换.
+
 桌面联调: 脚本执行 `inspector.open(0, "127.0.0.1", false)` 并打印 `inspector.url()`, 取得设备端口后执行 `adb -s <serial> forward tcp:9229 tcp:<device-port>`, 在 `chrome://inspect` 配置 localhost:9229 后连接. 调试完成关闭连接、调用 `inspector.close()`, 并移除该转发. 开关关闭后新的执行不接受 Inspector 激活.
 
 CDP 按 Node 原生协议提供源码路径、运行时值、CPU profile 与 heap 数据. 导出和清理分析文件由脚本负责; 项目元数据不能替代宿主设置, 打包 APK 支持仍属 M24. 可运行示例: `inspector-debug`、`cpu-profile`、`heap-snapshot`.
+
+### 调试启动: 等待调试前端 (2.2.0, 3-Probe P6.2)
+
+能力 `inspectorDebugLaunch` 表示插件接受下列请求键 (契约 nodejs-api 1.10.0; AutoJs6 6.8.1 起由 3-Probe Debugger 的调试启动发送). 请求带 `inspectorPort` 即为调试启动; 宿主发送前先确认 capabilities 含该能力, 不认识这些键的旧插件会忽略它们, 按普通执行运行. 调试启动由宿主的调试入口决定是否允许, 插件对这次执行强制开启 Inspector, 不再看 `inspectorEnabled`. 不带 `inspectorPort` 的普通执行完全不变 (不打开端口, 不发事件, 结果里没有下文的诊断键).
+
+| 键 | 类型 | 说明 |
+|---|---|---|
+| `inspectorPort` | Int | 0-65535; 0 = 由系统分配空闲端口. 只监听 127.0.0.1. |
+| `inspectorWaitForFrontendTimeoutMs` | Long (也接受 Int) | 等待前端的最长时间, 截到 0-600000; 缺失或 0 = 不等待 (仍发事件, 入口立即运行). AutoJs6 宿主默认 30000. |
+| `inspectorWaitTimeoutAction` | String | `fail` (默认): 到点结束执行, 错误码 `ERR_AUTOJS6_NODE_INSPECTOR_WAIT_TIMEOUT`, `timedOut=false`, 入口不运行, 槽进程复用; `continue`: 到点照常运行入口. |
+| `inspectorBreakOnStart` | Boolean | true 时前端放行后停在第一行用户代码 (与 Node `--inspect-brk` 相同, 见下); 默认 false. |
+
+键类型或取值不对 (例如端口传 String, 动作不是 `fail` / `continue`) 时请求在派发前被拒绝, 错误码 `ERR_AUTOJS6_NODE_PLUGIN_INVALID_REQUEST`, 消息点名该键.
+
+流程: 引导完成后, 入口脚本运行前, 运行时在 `127.0.0.1:<端口>` 打开 Inspector, 经执行回调 `onEvent` 同步发出 `inspector_waiting` 事件, 然后阻塞等待前端发送 `Runtime.runIfWaitingForDebugger`. 事件字段:
+
+| 字段 | 说明 |
+|---|---|
+| `executionId` | 本次执行 |
+| `inspectorHost` | 固定 `127.0.0.1` |
+| `inspectorPort` | 实际监听端口 (请求 0 时为系统分配的端口) |
+| `inspectorEntryUrl` | 入口文件的 URL, 与 V8 `Debugger.scriptParsed` 报告的 url 相同, 可直接用于 `Debugger.setBreakpointByUrl` |
+| `inspectorRemoteRoot` | 本次执行的沙箱目录, 供前端把设备路径映射回本机工程. 插件每次执行都在自己的沙箱 (`<插件缓存目录>/node-plugin-workspaces/<哈希>/sandbox`) 里运行, 宿主的项目运行经工作区归档把工程放进这里, 所以它是这份副本而不是请求的 `workingDirectory`, 入口与它导入的文件的 url 都在它下面. 取 realpath, 与 Node 报告磁盘上模块的拼法一致 |
+| `inspectorWaitForFrontendTimeoutMs` / `inspectorWaitTimeoutAction` | 生效的等待时间 (截取后) 与超时动作 |
+
+前端接法: `adb forward tcp:<本机端口> tcp:<inspectorPort>`, 用 HTTP GET `/json/list` 取 `webSocketDebuggerUrl`, 连接后先 `Debugger.enable` 并设断点, 再发 `Runtime.runIfWaitingForDebugger`; `node inspect 127.0.0.1:<本机端口>` 也可直接连接 (Windows 上的 `node inspect` 会在第一次暂停时报内部错误 `ERR_INVALID_FILE_URL_PATH`: 它把设备报来的 POSIX `file://` 路径转成本机路径时要求盘符, 是 `node inspect` 自身的限制; Windows 上可改用 Chrome DevTools (`chrome://inspect`)). 仓库内的 `tools/nodejs/inspector/external_client_check.py` 按这套接法在设备上做一次完整附加 (CJS 与 ESM 入口各一次). 要点:
+
+- `inspectorBreakOnStart` 只对已执行 `Debugger.enable` 的会话生效 (V8 的 break on start 语义), 暂停原因为 `Break on start`, 暂停点与 Node 自身 `--inspect-brk` 相同: CommonJS 入口停在入口文件第 0 行; ESM 入口 (`.mjs`, `type: module` 或 ESM 语法) 停在第一个被实例化的模块第 0 行, 入口没有静态导入时就是入口本身, 有静态导入时是依赖图里最先实例化的叶子依赖. 经 `require()` 同步加载的 ESM 入口不停 (Node 同样不停). ESM 的布置用到 Node 内部的 `ModuleJob` (经 embedder preload 的内部 require 取得, 只在 Inspector 开启的执行里存在, 用一次即丢, 脚本拿不到); 以后升级 Node 时由 InspectorDebugLaunchTest 的 ESM 用例把关.
+- 同时调试两个脚本时请求端口 0, 两个槽各自分到不同端口.
+- 计时: 请求若带正数 `timeoutMs`, 总预算仍从派发起算, 包含等待前端与停在断点的时间 (3-Probe Q52); AutoJs6 宿主的调试启动不发送 `timeoutMs`.
+- 取消: 等待前端期间 `cancelScript` 约 20 ms 结束, 结果 `ERR_AUTOJS6_NODE_SCRIPT_CANCELLED`, 槽进程不重启. 停在断点时主线程处于 V8 的暂停消息循环, 无法响应 `node::Stop`, 取消走 3 s 兜底并重启该槽进程, 结果码相同.
+- `fail` 超时由插件 Java 层计时, 到点经协作停止结束等待 (不重启); `continue` 超时由运行时内部的 Worker 会话到点放行. 前端先放行则取消计时.
+- 端口打不开 (例如已被占用) 时执行失败, 错误码 `ERR_AUTOJS6_NODE_INSPECTOR_OPEN_FAILED`, 不发 `inspector_waiting`, 入口不运行.
+- 调试会话随执行结束: 脚本跑完时若前端仍连着, 运行时先发 `Runtime.executionContextDestroyed`, 再等前端断开 (Node 自身的行为, 与命令行 `node --inspect` 跑完脚本时一致), 之后 Environment 销毁, Inspector 关闭, 端口释放, 执行结果才返回. 前端收到 `Runtime.executionContextDestroyed` 后应关闭 WebSocket; `adb forward` 由前端自行移除.
+- 已知问题: Node 26.13.0 的 Inspector WebSocket 帧解码在一帧被拆成多次 TCP 读取时会越界读, 可能使插件进程崩溃 (上游 nodejs/node 93df195185 已修, 未含于 26.13.0, 随下次 libnode 重建引入). 前端把每帧一次写出并开启 TCP_NODELAY 可降低触发概率; 插件的仪器测试 (InspectorDebugLaunchTest) 即如此发送.
+
+诊断键 (仅调试启动, 位于 `nativeValues` 的 payload): `embedded_script.runtime_plugin.inspector_launch.requested_port` / `port` / `wait_ms` / `timeout_action` / `break_on_start` / `break_on_start_armed` (`cjs`, `esm` 或 `none`) / `released_by` (`frontend`, `timeout` 或 `none`) / `waited_ms`.
 
 ## 八. 明确不可用 (denied)
 

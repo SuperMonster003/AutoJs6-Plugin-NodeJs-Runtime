@@ -2703,6 +2703,8 @@ public final class NodeRuntimePluginAndroidConformanceTest {
         assertTrue(capabilities.contains(NodeJsRuntimeContract.CAPABILITY_BUNDLE_TRANSPORT));
         assertTrue(capabilities.contains(
                 NodeJsRuntimeContract.CAPABILITY_SCOPED_WORKSPACE_ARCHIVE_TRANSPORT));
+        // 3-Probe P6.2: hosts check this before sending any debug-launch key.
+        assertTrue(capabilities.contains(NodeJsRuntimeContract.CAPABILITY_INSPECTOR_DEBUG_LAUNCH));
     }
 
     private static void assertSucceeded(Bundle result, String expectedOutput) {

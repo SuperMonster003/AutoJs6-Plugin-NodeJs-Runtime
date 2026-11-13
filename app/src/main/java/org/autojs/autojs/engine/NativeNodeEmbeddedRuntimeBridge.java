@@ -120,6 +120,9 @@ public final class NativeNodeEmbeddedRuntimeBridge {
         void onStderr(byte[] chunk);
 
         default void onStdinState(byte[] state) {}
+
+        /** 3-Probe debug launch: one UTF-8 JSON signal ("waiting" / "released") from the bootstrap's main thread. */
+        default void onInspectorSignal(byte[] signal) {}
     }
 
     /** UTF-8 JSON crosses JNI as bytes, including supplementary Unicode characters. */

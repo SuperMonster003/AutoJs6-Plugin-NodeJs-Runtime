@@ -1,6 +1,6 @@
 # AutoJs6 Node.js Error Catalog
 
-Last reviewed: 2026-10-09.
+Last reviewed: 2026-11-14.
 
 Errors may originate in either process. The host owns routing, trust, bridge,
 permission, workspace, provider, queue, and scheduling failures. The runtime plugin
@@ -122,6 +122,28 @@ Since M23.5, importing Inspector is allowed even without permission; url() then
 returns undefined. Opening an endpoint or constructing a Session without the
 explicit request still reports `ERR_AUTOJS6_BUILTIN_DISABLED`. Remote addresses
 and blocking waits report `ERR_INVALID_ARG_VALUE` in Debug and Release alike.
+Since 2.2.0 the legacy binding `process.binding("inspector")` follows the same
+rules (3-Probe Q51): its `open` listens on 127.0.0.1 only, `waitForDebugger`
+reports `ERR_INVALID_ARG_VALUE` instead of blocking, and `callAndPauseOnStart`
+reports `ERR_INVALID_ARG_VALUE` for a non-function first argument instead of
+aborting the slot process; without the explicit request `open` and
+`callAndPauseOnStart` report `ERR_AUTOJS6_BUILTIN_DISABLED`.
+
+Debug launches (2.2.0, 3-Probe P6.2, request key `inspectorPort`) add:
+
+- **ERR_AUTOJS6_NODE_PLUGIN_INVALID_REQUEST**: an `inspector*` key has the wrong
+  type or value (for example a String port, or an action other than `fail` /
+  `continue`); the message names the key and nothing is dispatched.
+- **ERR_AUTOJS6_NODE_INSPECTOR_OPEN_FAILED**: the Inspector could not listen on
+  the requested port (for example it is already taken). No `inspector_waiting`
+  event is sent and the entry does not run.
+- **ERR_AUTOJS6_NODE_INSPECTOR_WAIT_TIMEOUT**: no frontend released the wait
+  before `inspectorWaitForFrontendTimeoutMs` with action `fail`; the result is
+  not marked cancelled or timed out. With action `continue` the script runs
+  normally instead.
+- `cancelScript` reports `ERR_AUTOJS6_NODE_SCRIPT_CANCELLED` both while waiting
+  (about 20 ms, the slot keeps running) and while paused at a breakpoint (the
+  3 s fallback, then the slot process restarts).
 
 M23.6 retires ERR_AUTOJS6_NPM_CLI_DENIED and ERR_AUTOJS6_NPM_REGISTRY_DENIED.
 Bundled CLI extraction/setup failures use ERR_AUTOJS6_NPM_CLI_SETUP_FAILED.

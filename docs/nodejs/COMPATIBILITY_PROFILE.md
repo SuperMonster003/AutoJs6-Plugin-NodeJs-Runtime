@@ -25,7 +25,7 @@ runtime and a matching host/Builder Runtime Kit.
 | CommonJS / ESM | Native loaders and module.registerHooks for runtime modules, supplied sources and request switches |
 | Workers | Native threading, nesting, MessagePort and parent-routed host calls; no plugin count/startup cap |
 | Native addons | Android ELF .node loading through Node; process ABI, dependencies and page alignment must match |
-| Inspector | Explicit activation in Debug/Release, localhost and ADB forwarding, no blocking waits |
+| Inspector | Explicit activation in Debug/Release, localhost and ADB forwarding; scripts get no blocking waits, a host debug launch (2.2.0) waits for the frontend before the entry, with a deadline |
 | npm | Bundled CLI, registry and lifecycle behavior follow npm/.npmrc; output streams and npm errors are preserved |
 | Process pool | 1-8 configurable slots, default 2; default unlimited FIFO, cancellation and explicit timeout |
 | Compile cache | Native portable workspace/Worker cache, enabled by default, Node-managed invalidation |

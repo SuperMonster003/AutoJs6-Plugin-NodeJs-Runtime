@@ -529,6 +529,7 @@
       "hostCapabilityLiveBridge",
       "hostPlaintextModuleSourceMaterialization",
       "hostTypeScriptOnDemandCompilation",
+      "inspectorDebugLaunch",
       "nativeEmbeddedRuntime",
       "nodeCli",
       "onDemandModuleSourceProvider",

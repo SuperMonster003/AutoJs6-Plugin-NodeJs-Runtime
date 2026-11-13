@@ -2752,9 +2752,56 @@ std::string buildEmbeddedScriptExecutionSource(
       module.waitForDebugger = () => invalid("Inspector blocking waits are unavailable; attach asynchronously.");
       if (!enabled) module.Session = new Proxy(module.Session, { construct: disabled });
     }
+    // The internal binding stays reachable through process.binding("inspector") (Q51): give it the
+    // same localhost / nonblocking policy. The public modules above already hold Node's originals;
+    // the root environment keeps them too, for the 3-Probe debug launch only.
+    let primitives = null;
+    try {
+      const binding = typeof process === "object" && process && typeof process.binding === "function"
+        ? process.binding("inspector") : null;
+      if (binding && typeof binding.open === "function" && typeof binding.waitForDebugger === "function") {
+        const bindingOpen = binding.open;
+        const bindingCallAndPauseOnStart = binding.callAndPauseOnStart;
+        primitives = Object.freeze({
+          open: bindingOpen,
+          url: binding.url,
+          isEnabled: binding.isEnabled,
+          waitForDebugger: binding.waitForDebugger,
+          callAndPauseOnStart: bindingCallAndPauseOnStart
+        });
+        binding.open = function(port, host) {
+          if (!enabled) return disabled();
+          const address = host === undefined ? "127.0.0.1" : String(host).toLowerCase();
+          if (address !== "127.0.0.1" && address !== "localhost") {
+            return invalid("Inspector requires localhost and wait=false.");
+          }
+          return bindingOpen(port, "127.0.0.1");
+        };
+        binding.waitForDebugger = () => invalid("Inspector blocking waits are unavailable; attach asynchronously.");
+        // Node aborts the process on a non-function; pausing itself needs an attached frontend.
+        binding.callAndPauseOnStart = function(fn, thisArg, ...args) {
+          if (!enabled) return disabled();
+          if (typeof fn !== "function" || typeof bindingCallAndPauseOnStart !== "function") {
+            return invalid("callAndPauseOnStart requires a function.");
+          }
+          return bindingCallAndPauseOnStart(fn, thisArg, ...args);
+        };
+      }
+    } catch (_) { /* No binding: the public modules above are the only entry points. */ }
     getBuiltinModule("module").syncBuiltinESMExports();
+    return primitives;
   }
-  __autojs6_install_inspector(__autojs6_get_builtin_module, __autojs6_inspector_enabled);
+  const __autojs6_inspector_primitives =
+    __autojs6_install_inspector(__autojs6_get_builtin_module, __autojs6_inspector_enabled);
+  // Signal channel of the 3-Probe debug launch to the plugin service; user code never sees it.
+  const __autojs6_inspector_signal = typeof globalThis.__autojs6_host_native_inspector === "function"
+    ? globalThis.__autojs6_host_native_inspector : null;
+  try { delete globalThis.__autojs6_host_native_inspector; } catch (_) {}
+  // Node's internal require from the embedder preload (inspector runs only): the debug launch uses
+  // it once for the ESM break on start and drops it; user code never sees it.
+  let __autojs6_inspector_internal_require = typeof globalThis.__autojs6_host_internal_require === "function"
+    ? globalThis.__autojs6_host_internal_require : null;
+  try { delete globalThis.__autojs6_host_internal_require; } catch (_) {}
   function __autojs6_child_process_builtin(name) {
     if (!__autojs6_child_process_enabled) {
       return null;
@@ -42406,6 +42453,7 @@ std::string buildEmbeddedScriptExecutionSource(
     moduleValue.prototype._compile = function(source, filename, format) {
       moduleValue.prototype._compile = compile;
       __autojs6_main_module_ref = this;
+      if (__autojs6_inspector_break_on_start) __autojs6_inspector_break_on_start.watchCjsMain(this);
       result = compile.call(this, source, filename, format);
       return result;
     };
@@ -42422,6 +42470,146 @@ std::string buildEmbeddedScriptExecutionSource(
     __autojs6_esm_entry_format_pin = "module";
     // runMain marks import.meta.main and lets Node own top-level await and exit.
     __autojs6_builtin_module("module").runMain(entryFilename);
+  }
+  // 3-Probe debug launch (P6.2): the plugin service hands over "autojs6:inspector-launch" only for
+  // a request with inspectorPort. Listen on loopback, report the address, then block in Node's
+  // waitForDebugger until a frontend sends Runtime.runIfWaitingForDebugger. On timeout the
+  // service stops the execution ("fail") or a bridge-internal Worker releases the wait ("continue").
+  let __autojs6_inspector_break_on_start = null;
+  function __autojs6_inspector_launch_error(message) {
+    return Object.assign(new Error(message), { code: "ERR_AUTOJS6_NODE_INSPECTOR_OPEN_FAILED" });
+  }
+  function __autojs6_inspector_release_worker(state, waitMs) {
+    // Node's own Worker (not the script-facing facade): no preload, no workerThreadsEnabled gate.
+    const { Worker } = __autojs6_builtin_module("worker_threads");
+    const worker = new Worker(
+      "const { workerData } = require('worker_threads');\n" +
+      "setTimeout(() => {\n" +
+      "  if (Atomics.compareExchange(workerData.state, 0, 0, 2) !== 0) return;\n" +
+      "  const session = new (require('inspector').Session)();\n" +
+      "  session.connectToMainThread();\n" +
+      "  session.post('Runtime.runIfWaitingForDebugger');\n" +
+      "}, workerData.waitMs);\n",
+      { eval: true, workerData: { state, waitMs }, name: "autojs6-inspector-release" }
+    );
+    worker.unref();
+    return worker;
+  }
+  // Break on start without --inspect-brk, armed where Node arms it for --inspect-brk.
+  // CJS: callAndPauseOnStart schedules a pause in the next debuggable call, so it is armed in the
+  // main module's kIsMainSymbol read that directly precedes the wrapper call (the read after
+  // kIsExecuting turns true), with nothing JS-defined in between. ESM: Node's own path; the main
+  // ModuleJob instantiates its graph through callAndPauseOnStart when its inspectBrk is set, which
+  // run() of that job sets first. ModuleJob prototypes have no Object.prototype to hook into, so
+  // the class comes from Node's internal loader (the embedder preload's require).
+  function __autojs6_inspector_prepare_break_on_start(callAndPauseOnStart, signal, internalRequire) {
+    let done = false;
+    let restoreRun = null;
+    function finish() {
+      if (done) return;
+      done = true;
+      if (restoreRun) restoreRun();
+      restoreRun = null;
+      __autojs6_inspector_break_on_start = null;
+    }
+    function armed(via) {
+      finish();
+      signal(JSON.stringify({ type: "armed", via }));
+    }
+    let moduleJob = null;
+    try {
+      moduleJob = internalRequire ? internalRequire("internal/modules/esm/module_job").ModuleJob : null;
+    } catch (_) { /* ESM entries then start without the pause. */ }
+    const prototype = typeof moduleJob === "function" ? moduleJob.prototype : null;
+    const runDescriptor = prototype ? Object.getOwnPropertyDescriptor(prototype, "run") : undefined;
+    if (runDescriptor && typeof runDescriptor.value === "function" && runDescriptor.configurable) {
+      const originalRun = runDescriptor.value;
+      restoreRun = () => Object.defineProperty(prototype, "run", runDescriptor);
+      Object.defineProperty(prototype, "run", Object.assign({}, runDescriptor, {
+        value: function run(...args) {
+          if (!done && this.isMain === true && "inspectBrk" in this) {
+            this.inspectBrk = true;
+            armed("esm");
+          }
+          return Reflect.apply(originalRun, this, args);
+        }
+      }));
+    }
+    __autojs6_inspector_break_on_start = {
+      finish,
+      watchCjsMain(module) {
+        if (done) return;
+        const isMainSymbol = Object.getOwnPropertySymbols(module).find(symbol => symbol.description === "kIsMainSymbol");
+        const descriptor = isMainSymbol && Object.getOwnPropertyDescriptor(module, isMainSymbol);
+        if (!descriptor || descriptor.value !== true || !descriptor.configurable) return;
+        Object.defineProperty(module, isMainSymbol, {
+          configurable: true,
+          enumerable: descriptor.enumerable,
+          get() {
+            const executing = Object.getOwnPropertySymbols(this).find(symbol => symbol.description === "kIsExecuting");
+            if (done || !executing || this[executing] !== true) return true;
+            Object.defineProperty(this, isMainSymbol, descriptor);
+            armed("cjs");
+            // Function.prototype is a builtin, so V8 carries the pause over to the next debuggable call.
+            callAndPauseOnStart(Function.prototype, undefined);
+            return false;
+          },
+          set(value) {
+            Object.defineProperty(this, isMainSymbol, Object.assign({}, descriptor, { value }));
+          }
+        });
+      }
+    };
+  }
+  function __autojs6_inspector_debug_launch(entryFilename) {
+    const internalRequire = __autojs6_inspector_internal_require;
+    __autojs6_inspector_internal_require = null;
+    const record = __autojs6_runtime_module_embedded_sources["autojs6:inspector-launch"];
+    if (!record || typeof record.source !== "string" || record.source === "") return;
+    const config = JSON.parse(record.source);
+    const primitives = __autojs6_inspector_primitives;
+    const signal = __autojs6_inspector_signal;
+    if (!primitives || !signal || typeof primitives.waitForDebugger !== "function") {
+      throw __autojs6_inspector_launch_error("Inspector debug launch is unavailable in this runtime.");
+    }
+    const host = "127.0.0.1";
+    const requestedPort = Number(config.port) || 0;
+    if (!primitives.isEnabled()) primitives.open(requestedPort, host);
+    if (!primitives.isEnabled()) {
+      throw __autojs6_inspector_launch_error("Inspector could not listen on " + host + ":" + requestedPort + ".");
+    }
+    const match = /^wss?:\/\/[^/]*:(\d+)\//.exec(String(primitives.url() || ""));
+    const port = match ? Number(match[1]) : requestedPort;
+    // Same rule as __autojs6_served_module_source: only a sourceURL that differs from the file
+    // name is appended as //# sourceURL, otherwise V8 reports the file URL Node gives the module.
+    const pinned = __autojs6_pinned_module_sources[entryFilename];
+    const entryUrl = pinned && pinned.sourceURL && String(pinned.sourceURL) !== entryFilename
+      ? String(pinned.sourceURL)
+      : __autojs6_builtin_module("url").pathToFileURL(entryFilename).href;
+    // Node reports modules loaded from disk by their real path; spell the root the same way.
+    let remoteRoot = __autojs6_sandbox_root;
+    try {
+      remoteRoot = __autojs6_fs_module().realpathSync(__autojs6_sandbox_root);
+    } catch (_) { /* Keep the spelled root. */ }
+    const waitMs = Math.max(0, Number(config.waitMs) || 0);
+    const action = config.timeoutAction === "continue" ? "continue" : "fail";
+    const state = waitMs > 0 ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    // Start the release timer's thread before reporting, so a fast frontend meets a waiting runtime.
+    const worker = state && action === "continue" ? __autojs6_inspector_release_worker(state, waitMs) : null;
+    if (config.breakOnStart === true) {
+      __autojs6_inspector_prepare_break_on_start(primitives.callAndPauseOnStart, signal, internalRequire);
+    }
+    signal(JSON.stringify({
+      type: "waiting", host, port, entryUrl, remoteRoot, waitMs, action
+    }));
+    if (!state) return;
+    const startedAt = Date.now();
+    const attached = primitives.waitForDebugger();
+    const waitedMs = Date.now() - startedAt;
+    const releasedBy = attached !== true ? "inactive"
+      : Atomics.compareExchange(state, 0, 0, 1) === 0 ? "frontend" : "timeout";
+    if (worker) worker.terminate().catch(() => {});
+    signal(JSON.stringify({ type: "released", by: releasedBy, waitedMs }));
   }
   let __autojs6_finished = false;
   function __autojs6_pending_summary() {
@@ -42730,6 +42918,7 @@ std::string buildEmbeddedScriptExecutionSource(
     __autojs6_install_autojs_global();
     __autojs6_install_system_globals();
     __autojs6_install_error_handlers();
+    __autojs6_inspector_debug_launch(__autojs6_main_filename);
     __autojs6_start_script_execution_timing();
     const __autojs6_user_result = __autojs6_run_entry_as_esm
       ? __autojs6_run_native_esm_entry(__autojs6_main_filename)

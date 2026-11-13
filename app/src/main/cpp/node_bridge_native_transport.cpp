@@ -159,6 +159,19 @@ public:
         }
     }
 
+    // 3-Probe debug launch: the bootstrap reports "waiting" / "released" as one JSON string; returns
+    // whether a sink took it. The bootstrap removes this global before user code runs.
+    static void inspectorSignal(const v8::FunctionCallbackInfo<v8::Value>& args) {
+        args.GetReturnValue().Set(false);
+        if (args.Length() != 1 || !args[0]->IsString()) return;
+        auto output = currentOutputStreamSink();
+        if (!output) return;
+        v8::String::Utf8Value bytes(args.GetIsolate(), args[0]);
+        if (!*bytes) return;
+        output->emitInspectorSignal(*bytes, static_cast<size_t>(bytes.length()));
+        args.GetReturnValue().Set(true);
+    }
+
     void enqueueEvent(std::string json) {
         std::lock_guard lock(mutex);
         if (closing) return;
@@ -429,7 +442,8 @@ std::shared_ptr<NativeBridgeChannel> createNativeBridgeChannel(
             {"__autojs6_bridge_native_file_fallback", NativeBridgeChannel::fallback},
             {"__autojs6_bridge_native_subscription", NativeBridgeChannel::subscription},
             {"__autojs6_host_native_listen", NativeBridgeChannel::inputListen},
-            {"__autojs6_host_native_state", NativeBridgeChannel::inputState}
+            {"__autojs6_host_native_state", NativeBridgeChannel::inputState},
+            {"__autojs6_host_native_inspector", NativeBridgeChannel::inspectorSignal}
     };
     for (const auto& [name, callback] : bindings) {
         v8::Local<v8::Function> function;

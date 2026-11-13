@@ -15,6 +15,7 @@
     public void onStdout(byte[]);
     public void onStderr(byte[]);
     public void onStdinState(byte[]);
+    public void onInspectorSignal(byte[]);
 }
 -keepclassmembers class * implements org.autojs.autojs.engine.NativeNodeEmbeddedRuntimeBridge$BridgeSink {
     public boolean post(long, byte[]);

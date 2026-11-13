@@ -224,6 +224,36 @@ final class NodePluginBundles {
         return failure;
     }
 
+    /**
+     * 3-Probe debug launch: no frontend attached before the "fail" deadline, so the entry script did
+     * not run. This is neither the execution budget (timedOut stays false) nor a caller cancellation.
+     */
+    void markResultInspectorWaitTimedOut(Bundle result, long waitMs) {
+        if (result == null) {
+            return;
+        }
+        result.putBoolean(NodeJsRuntimeContract.KEY_SUCCEEDED, false);
+        result.putInt(NodeJsRuntimeContract.KEY_EXIT_CODE, 1);
+        result.putString(NodeJsRuntimeContract.KEY_ERROR_NAME, "NodeJsInspectorWaitTimeoutError");
+        result.putString(
+                NodeJsRuntimeContract.KEY_ERROR_MESSAGE,
+                "No debugger attached within " + waitMs + " ms, so the script did not run."
+        );
+        result.putString(NodeJsRuntimeContract.KEY_ERROR_STACK, null);
+        result.putString(NodeJsRuntimeContract.KEY_ERROR_CODE, NodeJsRuntimeContract.ERROR_INSPECTOR_WAIT_TIMEOUT);
+        result.putBoolean(NodeJsRuntimeContract.KEY_TIMED_OUT, false);
+        result.putStringArray(
+                NodeJsRuntimeContract.KEY_NATIVE_PAYLOAD,
+                appendNativePayload(
+                        result.getStringArray(NodeJsRuntimeContract.KEY_NATIVE_PAYLOAD),
+                        new String[]{
+                                "embedded_script.runtime_plugin.inspector_launch.wait_timed_out=true",
+                                "embedded_script.error_code=" + NodeJsRuntimeContract.ERROR_INSPECTOR_WAIT_TIMEOUT
+                        }
+                )
+        );
+    }
+
     void markResultTimedOut(Bundle result, long timeoutMs, long elapsedMs, String phase) {
         if (result == null) {
             return;

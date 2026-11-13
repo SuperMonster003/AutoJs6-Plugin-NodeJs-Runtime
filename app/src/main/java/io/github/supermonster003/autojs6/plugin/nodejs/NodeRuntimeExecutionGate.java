@@ -25,11 +25,14 @@ final class NodeRuntimeExecutionGate {
             ACTIVE,
             CANCELLED,
             TIMED_OUT,
+            /** 3-Probe debug launch: no frontend attached before the "fail" deadline (Q50). */
+            INSPECTOR_WAIT_TIMED_OUT,
             COMPLETED
         }
 
         final String executionId;
         volatile long startedAtMs;
+        volatile long inspectorWaitTimeoutMs;
         private final AtomicReference<State> state = new AtomicReference<>(State.ACTIVE);
 
         private Lease(String executionId, long startedAtMs) {
@@ -39,7 +42,8 @@ final class NodeRuntimeExecutionGate {
 
         boolean cancellationRequested() {
             State current = state.get();
-            return current == State.CANCELLED || current == State.TIMED_OUT;
+            return current == State.CANCELLED || current == State.TIMED_OUT
+                    || current == State.INSPECTOR_WAIT_TIMED_OUT;
         }
 
         boolean timedOut() {
@@ -74,10 +78,16 @@ final class NodeRuntimeExecutionGate {
             return state.compareAndSet(State.ACTIVE, State.TIMED_OUT);
         }
 
+        private boolean requestInspectorWaitTimeout(long waitMs) {
+            inspectorWaitTimeoutMs = waitMs;
+            return state.compareAndSet(State.ACTIVE, State.INSPECTOR_WAIT_TIMED_OUT);
+        }
+
         private boolean requestRestartCancellation() {
             while (true) {
                 State current = state.get();
-                if (current == State.CANCELLED || current == State.TIMED_OUT) {
+                if (current == State.CANCELLED || current == State.TIMED_OUT
+                        || current == State.INSPECTOR_WAIT_TIMED_OUT) {
                     return true;
                 }
                 if (current == State.COMPLETED) {
@@ -334,6 +344,19 @@ final class NodeRuntimeExecutionGate {
                 return false;
             }
             return active.requestTimeout();
+        }
+    }
+
+    /**
+     * Lets a debug launch's "fail" deadline (no frontend attached in time) win exactly once, like
+     * {@link #requestTimeout}; the result then reports ERR_AUTOJS6_NODE_INSPECTOR_WAIT_TIMEOUT.
+     */
+    boolean requestInspectorWaitTimeout(String executionId, long waitMs) {
+        synchronized (monitor) {
+            if (active == null || executionId == null || !active.executionId.equals(executionId)) {
+                return false;
+            }
+            return active.requestInspectorWaitTimeout(waitMs);
         }
     }
 

@@ -21,8 +21,10 @@ executable locations must work on this OS and ABI.
 
 Requests can disable raw networking, child processes or Worker threads.
 Inspector activation and Sessions require an explicit request, work in Debug
-and Release, and bind to 127.0.0.1 for ADB forwarding. Blocking debugger waits
-remain unavailable. Profile names and project metadata grant no Android authority.
+and Release, and bind to 127.0.0.1 for ADB forwarding. Scripts get no blocking
+debugger waits, including through `process.binding("inspector")` (2.2.0). Only a
+host debug launch (`inspectorPort`, 2.2.0) waits for a frontend before the entry
+runs, on 127.0.0.1 and with a deadline of at most 600000 ms. Profile names and project metadata grant no Android authority.
 
 The pool defaults to two slots and unlimited FIFO waiting. Users may select
 1-8 slots and a queue limit. Cancellation, explicit timeouts and optional
