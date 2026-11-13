@@ -548,6 +548,27 @@ test('the operation table and the capability rule match the host sources', {skip
   const types = fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node/pdf.d.ts'), 'utf8');
   const declared = types.slice(types.indexOf('interface MergeOptions'), types.indexOf('}', types.indexOf('interface MergeOptions')));
   assert.deepEqual([...declared.matchAll(/^\s+(\w+)\?:/gm)].map(x => x[1]).sort(), read);
+  // The choices the types declare are those the host accepts (layout: board Q140 (A)) and the close reasons those it sends
+  // (Q143 (A)): the plugin's, PdfViewerClient's and the bridge's overflow; the facade adds error when the bridge fails.
+  const constants = file => Object.fromEntries([...fs.readFileSync(path.join(hostRoot, file), 'utf8').matchAll(/const val (\w+) = "([^"]*)"/g)].map(x => [x[1], x[2]]));
+  const contract = constants('plugin-api/pdf-api/src/main/java/org/autojs/plugin/pdf/api/PdfContract.kt');
+  const named = (table, prefix) => Object.entries(table).filter(([name]) => name.startsWith(prefix + '_')).map(([, value]) => value).sort();
+  const literals = pattern => {
+    const match = types.match(pattern);
+    assert(match, String(pattern));
+    return [...match[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort();
+  };
+  assert.deepEqual(literals(/ layout\?: ([^;]+);/), named(contract, 'LAYOUT'));
+  assert.deepEqual(literals(/ outline\?: ([^;]+);/), named(contract, 'OUTLINE'));
+  assert.deepEqual(literals(/ fit\?: ([^;]+);/), named(contract, 'FIT'));
+  assert.deepEqual(literals(/ orientation\?: ([^;]+);/), named(contract, 'ORIENTATION'));
+  assert.deepEqual(literals(/type PageSize = ([^;]+);/), named(contract, 'PAGE_SIZE'));
+  const ocr = constants('app/src/main/java/org/autojs/autojs/core/plugin/pdf/PdfOcr.kt');
+  assert.deepEqual(literals(/type ProgressStage = ([^;]+);/), [...named(contract, 'STAGE'), ...named(ocr, 'STAGE')].sort());
+  const reasons = [...named(contract, 'REASON'), ...named(constants('app/src/main/java/org/autojs/autojs/core/plugin/pdf/PdfClients.kt'), 'REASON'),
+    ...named(constants('app/src/main/java/org/autojs/autojs/engine/RuntimePdfBridge.kt'), 'REASON')];
+  assert.deepEqual(literals(/type CloseReason = ([^;]+);/), reasons.sort());
+  assert(facade.includes('{type: "close", reason: "error"}'), 'the facade closes a viewer with error when the bridge fails');
   const baseline = path.join(hostRoot, 'tools/api-coverage/pending-baseline.json');
   if (fs.existsSync(baseline)) {
     const pending = JSON.parse(fs.readFileSync(baseline, 'utf8')).pending;
