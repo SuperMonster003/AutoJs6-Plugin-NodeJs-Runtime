@@ -428,7 +428,7 @@ test('pdf is wired into the Node tables, Workers, the capability catalog and the
   assert(source.includes('if(createPdf && methods.pdf) modules.set("pdf",createPdf(bridgeCall));'));
   assert(source.includes('const createsPdf=message.module==="pdf" && message.method==="open";'));
   assert(source.includes('for(const id of pdfClients)closePdf(id);pdfClients.clear();'));
-  assert(source.includes('__autojs6_create_media_studio.toString() + ", " + __autojs6_create_pdf.toString() + ");";'));
+  assert(source.includes('__autojs6_create_media_studio.toString() + ", " + __autojs6_create_pdf.toString() + ", "'));
   assert.equal(source.split('      pdf: __autojs6_limited_pdf(),').length - 1, 2);
   assert(source.includes('    pdf: function() { return __autojs6_limited_pdf(); },'));
   const catalog = JSON.parse(fs.readFileSync(path.join(root, 'app/src/main/assets/nodejs/node-capability-catalog.json'), 'utf8'));

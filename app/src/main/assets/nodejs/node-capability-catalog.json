@@ -874,6 +874,11 @@
         "providerOwner": "host_capability_provider"
       },
       {
+        "id": "xlsx",
+        "aliases": [],
+        "providerOwner": "host_capability_provider"
+      },
+      {
         "id": "websocket",
         "aliases": [],
         "providerOwner": "host_capability_provider"
@@ -4204,6 +4209,34 @@
       },
       {
         "module": "pdf",
+        "method": "close",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "xlsx",
+        "method": "open",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "xlsx",
+        "method": "start",
+        "requiredCapabilities": [
+          "files"
+        ],
+        "notes": "Per operation, as Rhino's xlsx module (XlsxScriptCapabilities.requiredFor): reading needs files; the writing module methods (write, writeAll, append, convert, toCsv, merge, split, dedupe, recalc, encrypt, decrypt, createWriter), Workbook.save and every Writer method also need files.write; view and viewer sessions need files and ui."
+      },
+      {
+        "module": "xlsx",
+        "method": "poll",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "xlsx",
+        "method": "cancel",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "xlsx",
         "method": "close",
         "requiredCapabilities": []
       },

@@ -4,7 +4,7 @@ Last reviewed: 2026-11-06. Runtime plugin v2.1.0 is the latest tag. This checkou
 develops 2.2.0 (build 380) together with host 6.8.1+6641. The plugin still declares
 the lowest host versionCode 3923; the modules added since 2.0.0 use routes that only
 host 6.8.0 has, the camera module (2.2.0) needs host build 6641 and 3-Prism Camera, and the video / audio
-modules (2.2.0) need host build 6641 (processing also 3-Slate Studio), and the pdf module (2.2.0) needs host 6.8.1 and 3-Paper PDF. SDK 1.7.0, capability catalog 1.6.0 and runtime-kit 1.6.0 were the
+modules (2.2.0) need host build 6641 (processing also 3-Slate Studio), the pdf module (2.2.0) needs host 6.8.1 and 3-Paper PDF, and the xlsx module (2.2.0) needs host 6.8.1 and 3-Tally Sheet. SDK 1.7.0, capability catalog 1.6.0 and runtime-kit 1.6.0 were the
 published versions at the last review of those parts (2026-10-11).
 
 ## Runtime and routing

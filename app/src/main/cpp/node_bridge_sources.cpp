@@ -8449,6 +8449,8 @@ std::string buildEmbeddedScriptExecutionSource(
         const closeMediaStudio=id=>invoke("media_studio","close",[id],{permissions:[]}).catch(()=>{});
         const pdfClients=new Set();
         const closePdf=id=>invoke("pdf","close",[id],{permissions:[]}).catch(()=>{});
+        const xlsxClients=new Set();
+        const closeXlsx=id=>invoke("xlsx","close",[id],{permissions:[]}).catch(()=>{});
         const speechClients=new Set();
         const closeSpeech=id=>invoke("speech","close",[id],{permissions:["speech"]}).catch(()=>{});
         const ttsClients=new Set();
@@ -8501,6 +8503,7 @@ std::string buildEmbeddedScriptExecutionSource(
           for(const id of cameraClients)closeCamera(id);cameraClients.clear();
           for(const id of mediaStudioClients)closeMediaStudio(id);mediaStudioClients.clear();
           for(const id of pdfClients)closePdf(id);pdfClients.clear();
+          for(const id of xlsxClients)closeXlsx(id);xlsxClients.clear();
           for(const id of speechClients)closeSpeech(id);speechClients.clear();
           for(const id of ttsClients)closeTts(id);ttsClients.clear();
           for(const id of javaObjects)closeJava(id);javaObjects.clear();
@@ -8554,6 +8557,7 @@ std::string buildEmbeddedScriptExecutionSource(
             const createsCamera=message.module==="camera" && message.method==="open";
             const createsMediaStudio=message.module==="media_studio" && message.method==="open";
             const createsPdf=message.module==="pdf" && message.method==="open";
+            const createsXlsx=message.module==="xlsx" && message.method==="open";
             const createsSpeech=message.module==="speech" && message.method==="open";
             const createsTts=message.module==="tts" && message.method==="open";
             const createsAndroid=message.module==="android" && ["createPaint","createColorStateList"].includes(message.method);
@@ -8569,7 +8573,7 @@ std::string buildEmbeddedScriptExecutionSource(
             const createsWebRequest = ["configureWebClient", "chooseFiles", "beginWebEvaluation", "beginAsyncWebEvaluation", "enableDisplayCapture", "startBackgroundRecording", "stopBackgroundRecording", "subscribeViewEvents"].includes(webOperation);
             // Keep the bounded creation reply deliverable so an exited Worker can close its late window.
             const value = await invoke(message.module, message.method, message.args,
-              { ...message.options, signal: createsAgent || createsAi || createsFlow || createsMail || createsEpub || createsGallery || createsBatchRename || createsCamera || createsMediaStudio || createsPdf || createsSpeech || createsTts || message.module === "java" || createsAndroid || createsTask || keepsAwake || createsHostEvent || createsNotification || createsShell || createsSensor || createsDatabase || createsWindow || createsWebRequest || message.module === "ui" && message.method === "inflate" ? undefined : controller.signal });
+              { ...message.options, signal: createsAgent || createsAi || createsFlow || createsMail || createsEpub || createsGallery || createsBatchRename || createsCamera || createsMediaStudio || createsPdf || createsXlsx || createsSpeech || createsTts || message.module === "java" || createsAndroid || createsTask || keepsAwake || createsHostEvent || createsNotification || createsShell || createsSensor || createsDatabase || createsWindow || createsWebRequest || message.module === "ui" && message.method === "inflate" ? undefined : controller.signal });
             if (keepsAwake && (closed || controller.signal.aborted)) {
               await closeDevice(message.args[1]);
               throw Object.assign(new Error("Keeping the screen awake was aborted"),{code:"ABORT_ERR"});
@@ -8614,6 +8618,10 @@ std::string buildEmbeddedScriptExecutionSource(
               if(closed||controller.signal.aborted){await closePdf(value.id);throw Object.assign(new Error("PDF client creation was aborted"),{code:"ABORT_ERR"});}
               pdfClients.add(value.id);
             }else if(message.module==="pdf" && message.method==="close")pdfClients.delete(message.args[0]);
+            if(createsXlsx && value && value.id){
+              if(closed||controller.signal.aborted){await closeXlsx(value.id);throw Object.assign(new Error("XLSX client creation was aborted"),{code:"ABORT_ERR"});}
+              xlsxClients.add(value.id);
+            }else if(message.module==="xlsx" && message.method==="close")xlsxClients.delete(message.args[0]);
             if(createsSpeech && value && value.id){
               if(closed||controller.signal.aborted){await closeSpeech(value.id);throw Object.assign(new Error("Speech client creation was aborted"),{code:"ABORT_ERR"});}
               speechClients.add(value.id);
@@ -8724,7 +8732,7 @@ std::string buildEmbeddedScriptExecutionSource(
   }
   // The worker keeps synchronous metadata local; asynchronous operations use the same public
   // wrappers as the main thread, including descriptor uploads and their argument validation.
-  function __autojs6_worker_host_modules(bridgeCall, methods, constants = {}, consoleControls = [], nativeConsole = globalThis.console, createImageExtensions, createUi, createCompose, createDatabase, createSensors, SensorEmitter, createShell, shellStreams, shellBuffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, JavaAsyncContext, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio, createPdf) {
+  function __autojs6_worker_host_modules(bridgeCall, methods, constants = {}, consoleControls = [], nativeConsole = globalThis.console, createImageExtensions, createUi, createCompose, createDatabase, createSensors, SensorEmitter, createShell, shellStreams, shellBuffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, JavaAsyncContext, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio, createPdf, createXlsx) {
     const modules = new Map();
     const recycled = new Set();
     const handleId = image => image && (image.__autojs6ImageHandle ?? image.id);
@@ -8761,6 +8769,7 @@ std::string buildEmbeddedScriptExecutionSource(
     }
     // 3-Paper PDF Q28 (A): one client per Worker; documents and viewer sessions end with it.
     if(createPdf && methods.pdf) modules.set("pdf",createPdf(bridgeCall));
+    if(createXlsx && methods.xlsx) modules.set("xlsx",createXlsx(bridgeCall));
     if(createSpeech && methods.speech) modules.set("speech",createSpeech(bridgeCall));
     if(createTts && methods.tts) modules.set("tts",createTts(bridgeCall));
     if(createJava && methods.java) modules.set("java",createJava(bridgeCall,constants.javaPolicy||{},constants.javaEnabled!==false,JavaAsyncContext));
@@ -9159,7 +9168,7 @@ std::string buildEmbeddedScriptExecutionSource(
       diagnostics: () => __autojs6_limited_axios().diagnostics()
     };
   }
-  function __autojs6_worker_preload(nativeRequire, createWorkerConstructor, installInspector, createHostModules, createImageExtensions, createUi, createCompose, createDatabase, createSensors, createShell, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio, createPdf) {
+  function __autojs6_worker_preload(nativeRequire, createWorkerConstructor, installInspector, createHostModules, createImageExtensions, createUi, createCompose, createDatabase, createSensors, createShell, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio, createPdf, createXlsx) {
     const threads = nativeRequire("worker_threads");
     const envelope = threads.getEnvironmentData("autojs6:worker-runtime");
     // Internal Node loader workers do not have a plugin bridge port.
@@ -9251,7 +9260,7 @@ std::string buildEmbeddedScriptExecutionSource(
     moduleApi.syncBuiltinESMExports();
     const sources = config.moduleSources;
     const hostModules = createHostModules(bridgeCall, config.hostModuleMethods, config.hostModuleConstants,
-      config.consoleControls, nativeRequire("console"), createImageExtensions, createUi, createCompose, createDatabase, createSensors, nativeRequire("events").EventEmitter, createShell, nativeRequire("stream"), nativeRequire("buffer").Buffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, nativeRequire("async_hooks").AsyncLocalStorage, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio, createPdf);
+      config.consoleControls, nativeRequire("console"), createImageExtensions, createUi, createCompose, createDatabase, createSensors, nativeRequire("events").EventEmitter, createShell, nativeRequire("stream"), nativeRequire("buffer").Buffer, createHostEvents, createNotifications, createDevice, createDialogs, createAndroid, createTasks, createColors, createJava, nativeRequire("async_hooks").AsyncLocalStorage, createTts, createSpeech, createEpub, createMail, createFlow, createAi, createJsTools, nativeRequire, createApp, createSystem, createAutomation, createPluginFamily, createCamera, createMediaStudio, createPdf, createXlsx);
     if (hostModules.has("console")) Object.assign(globalThis.console, hostModules.get("console"));
     Object.defineProperty(globalThis, "__autojs6_worker_host_modules", { value: hostModules });
     function sourceKey(table, filename) {
@@ -9382,7 +9391,7 @@ std::string buildEmbeddedScriptExecutionSource(
     // through Node's native environment-data clone, never into the preload file.
     const preloadCode = "(" + __autojs6_worker_preload.toString() + ")(require, " +
       __autojs6_worker_constructor.toString() + ", " + __autojs6_install_inspector.toString() + ", " +
-      __autojs6_worker_host_modules.toString() + ", " + __autojs6_image_extensions.toString() + ", " + __autojs6_create_ui.toString() + ", " + __autojs6_create_compose.toString() + ", " + __autojs6_create_database.toString() + "," + __autojs6_create_sensors.toString() + ", " + __autojs6_create_shell.toString() + ", " + __autojs6_create_host_events.toString() + ", " + __autojs6_create_notifications.toString() + ", " + __autojs6_create_device.toString() + ", " + __autojs6_create_dialogs.toString() + ", " + __autojs6_create_android.toString() + ", " + __autojs6_create_tasks.toString() + ", undefined, " + __autojs6_create_java.toString() + ", " + __autojs6_create_tts.toString() + ", " + __autojs6_create_speech.toString() + ", " + __autojs6_create_epub.toString() + ", " + __autojs6_create_mail.toString() + ", " + __autojs6_create_flow.toString() + ", " + __autojs6_create_ai.toString() + ", " + __autojs6_create_js_tools.toString() + ", " + __autojs6_create_app.toString() + ", " + __autojs6_create_system.toString() + ", " + __autojs6_create_automation.toString() + ", " + __autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ", " + __autojs6_create_pdf.toString() + ");";
+      __autojs6_worker_host_modules.toString() + ", " + __autojs6_image_extensions.toString() + ", " + __autojs6_create_ui.toString() + ", " + __autojs6_create_compose.toString() + ", " + __autojs6_create_database.toString() + "," + __autojs6_create_sensors.toString() + ", " + __autojs6_create_shell.toString() + ", " + __autojs6_create_host_events.toString() + ", " + __autojs6_create_notifications.toString() + ", " + __autojs6_create_device.toString() + ", " + __autojs6_create_dialogs.toString() + ", " + __autojs6_create_android.toString() + ", " + __autojs6_create_tasks.toString() + ", undefined, " + __autojs6_create_java.toString() + ", " + __autojs6_create_tts.toString() + ", " + __autojs6_create_speech.toString() + ", " + __autojs6_create_epub.toString() + ", " + __autojs6_create_mail.toString() + ", " + __autojs6_create_flow.toString() + ", " + __autojs6_create_ai.toString() + ", " + __autojs6_create_js_tools.toString() + ", " + __autojs6_create_app.toString() + ", " + __autojs6_create_system.toString() + ", " + __autojs6_create_automation.toString() + ", " + __autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ", " + __autojs6_create_pdf.toString() + ", " + __autojs6_create_xlsx.toString() + ");";
     const preloadPath = __autojs6_path_module().join(
       __autojs6_path_module().dirname(__autojs6_sandbox_root), "node-worker-preload.cjs");
     __autojs6_fs_module().writeFileSync(preloadPath, preloadCode, "utf8");
@@ -9421,6 +9430,7 @@ std::string buildEmbeddedScriptExecutionSource(
             video:Object.keys(__autojs6_create_media_studio(()=>{}).video),
             audio:Object.keys(__autojs6_create_media_studio(()=>{}).audio),
             pdf:Object.keys(__autojs6_create_pdf(()=>{})),
+            xlsx:Object.keys(__autojs6_create_xlsx(()=>{})),
             speech:Object.keys(__autojs6_create_speech(()=>{})),
             tts:Object.keys(__autojs6_create_tts(()=>{})),
             java:Object.keys(__autojs6_create_java(()=>{})),
@@ -22176,6 +22186,7 @@ std::string buildEmbeddedScriptExecutionSource(
       video: __autojs6_limited_media_studio().video,
       audio: __autojs6_limited_media_studio().audio,
       pdf: __autojs6_limited_pdf(),
+      xlsx: __autojs6_limited_xlsx(),
       speech: __autojs6_limited_speech(),
       tts: __autojs6_limited_tts(),
       requestScreenCapture: __autojs6_rhino_compat_request_screen_capture,
@@ -22378,6 +22389,7 @@ std::string buildEmbeddedScriptExecutionSource(
       video: __autojs6_limited_media_studio().video,
       audio: __autojs6_limited_media_studio().audio,
       pdf: __autojs6_limited_pdf(),
+      xlsx: __autojs6_limited_xlsx(),
       speech: __autojs6_limited_speech(),
       tts: __autojs6_limited_tts(),
       requestScreenCapture: __autojs6_rhino_compat_request_screen_capture,
@@ -25878,6 +25890,574 @@ std::string buildEmbeddedScriptExecutionSource(
 
   let __autojs6_pdf_cache = null;
   function __autojs6_limited_pdf() { return __autojs6_pdf_cache ||= __autojs6_create_pdf(__autojs6_call_autojs); }
+
+  // Shared XLSX facade (3-Tally Sheet P1.4, Q24 (a)). Node main threads, Workers and Bun share it over the host's `xlsx`
+  // bridge module: operations of an execution-owned client (open / start / poll / cancel / close) named after Rhino's
+  // methods (`read`, `workbook.save`, `sheet.eachRow`, `writer.addRows`, `view.select`, ...). Arguments, codes and the
+  // capabilities a call declares are those of Rhino's `xlsx` (host XlsxScriptCapabilities); every member answers a Promise
+  // with a non-enumerable `cancel()`, true while the call runs, and dates travel as `{ $d: epochMillis }` both ways (D31).
+  // `open` / `create` answer a Workbook, its `sheet` / `addSheet` / `copySheet` a Sheet and `createWriter` a Writer; calls on
+  // one object reach the host in the script's order (D105), rows of `addRow` leave by 1000 as the host's Writer sends them
+  // (D106), and the execution's end closes what the script left open. `sheet.eachRow(callback, options?)` answers the rows
+  // delivered (a callback answering `false` stops, a Promise it answers is awaited) and `sheet.eachRow(options?)` is an
+  // async iterator of `{ rows, startRow }` chunks that starts at its first `next()`; a consumer two chunks behind pauses
+  // the reader (D107). `view` answers a SheetViewSession whose `select` / `close` events keep the script alive while it is
+  // open. A function stays here: `options.onProgress` of the last argument receives the `progress` events of the methods
+  // that report progress, and a throw cancels the call, which rejects with it.
+  function __autojs6_create_xlsx(call) {
+    let opening = null, generation = 0, pumping = false, wake = null;
+    const records = new Map(), objects = new Map(), SUFFIXES = ["", "Async"];
+    function XlsxError(message, code) {
+      if (!(this instanceof XlsxError)) return new XlsxError(message, code);
+      const text = message === undefined || message === null ? "" : String(message);
+      Object.defineProperty(this, "message", {value: text, writable: true, configurable: true, enumerable: false});
+      this.code = code === undefined || code === null ? "INTERNAL" : String(code);
+      const stack = new Error(text).stack;
+      if (typeof stack === "string") Object.defineProperty(this, "stack", {value: stack, writable: true, configurable: true, enumerable: false});
+    }
+    XlsxError.prototype = Object.create(Error.prototype, {
+      constructor: {value: XlsxError, writable: true, configurable: true},
+      name: {value: "XlsxError", writable: true, configurable: true},
+      toString: {value() { return this.name + " [" + this.code + "]: " + this.message; }, writable: true, configurable: true}
+    });
+    function failure(value) {
+      if (value instanceof XlsxError) return value;
+      const message = value && value.message !== undefined ? String(value.message) : String(value);
+      const error = new XlsxError(message, String(value?.code || "INTERNAL").replace(/^ERR_AUTOJS6_XLSX_/, ""));
+      for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      return error;
+    }
+    const invalid = message => new XlsxError(message, "INVALID_ARGUMENT");
+    const closed = noun => new XlsxError("the " + noun + " is closed", "SESSION_CLOSED");
+    const brief = value => String(value) + " (" + (value === null ? "null" : typeof value) + ")";
+    const raw = (method, args, permissions = []) => Promise.resolve().then(() =>
+      call("xlsx", method, args, {timeoutMs: 10000, permissions})).catch(error => { throw failure(error); });
+    const plain = value => value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+    const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+    const named = (name, fn) => Object.defineProperty(fn, "name", {value: name, configurable: true});
+    const settled = promise => Object.defineProperty(promise, "cancel", {value: function cancel() { return false; }});
+    const resolved = value => settled(Promise.resolve(value));
+    const rejected = error => settled(Promise.reject(failure(error)));
+    // Rhino's capabilities of a call (host XlsxScriptCapabilities.requiredFor): files for all, files.write for the module
+    // methods that write a file, Workbook.save and every Writer method, ui for the viewer.
+    const WRITES = new Set(["write", "writeAll", "append", "convert", "toCsv", "merge", "split", "dedupe", "recalc", "encrypt",
+      "decrypt", "createWriter", "workbook.save"]);
+    function permissions(operation) {
+      if (operation === "view" || operation.startsWith("view.")) return ["files", "ui"];
+      return WRITES.has(operation) || operation.startsWith("writer.") ? ["files", "files.write"] : ["files"];
+    }
+    // Rhino's XlsxJsValues.takeProgress: only the last argument, unless it is a row argument, may carry `onProgress`; the key
+    // stays here (the host does not know it), and only the methods that report progress call it (D47).
+    const ROWS = {write: 1, writeAll: 1, append: 1, view: 0, "sheet.setRows": 1, "sheet.append": 0, "writer.addRows": 0};
+    const PROGRESS = new Set(["write", "writeAll", "append", "convert", "toCsv", "merge", "split", "dedupe", "recalc", "encrypt",
+      "decrypt", "sniff", "workbook.save", "writer.close"]);
+    function takeProgress(operation, args) {
+      const last = args.length - 1;
+      if (last < 0 || ROWS[operation] === last || !plain(args[last]) || !own(args[last], "onProgress")) return null;
+      const {onProgress, ...rest} = args[last];
+      if (onProgress !== undefined && onProgress !== null && typeof onProgress !== "function") {
+        throw invalid("'options.onProgress' must be a function, got " + brief(onProgress));
+      }
+      args[last] = rest;
+      return typeof onProgress === "function" && PROGRESS.has(operation) ? onProgress : null;
+    }
+    // Rhino's XlsxJsValues.toPlain for each argument: a Date leaves as `{ $d: epochMillis }`, numbers JSON cannot carry are
+    // refused, functions inside options (onProgress) stay here.
+    function encode(key, value) {
+      const original = this[key];
+      if (original instanceof Date) {
+        const time = original.getTime();
+        if (Number.isNaN(time)) throw invalid("'" + (key || "argument") + "' is an invalid Date");
+        return {$d: time};
+      }
+      if (typeof value === "number" && !Number.isFinite(value)) throw invalid("'" + (key || "argument") + "' holds " + value + ", which JSON cannot carry");
+      return value;
+    }
+    function payloadOf(args) {
+      const list = [...args];
+      while (list.length && list[list.length - 1] === undefined) list.pop();
+      return list.map(value => {
+        if (value === undefined || value === null) return null;
+        let text;
+        try { text = JSON.stringify(value, encode); } catch (error) {
+          throw error instanceof XlsxError ? error : invalid("argument must be JSON-compatible: " + (error?.message ?? error));
+        }
+        if (text === undefined) throw invalid("argument must be JSON-compatible, got " + brief(value));
+        return JSON.parse(text);
+      });
+    }
+    // `{ $d: epochMillis }` from the host becomes a Date again (D31), in place.
+    function revive(value) {
+      if (value === null || typeof value !== "object") return value;
+      if (Array.isArray(value)) { for (let i = 0; i < value.length; i++) value[i] = revive(value[i]); return value; }
+      const keys = Object.keys(value);
+      if (keys.length === 1 && keys[0] === "$d" && typeof value.$d === "number") return new Date(value.$d);
+      for (const key of keys) value[key] = revive(value[key]);
+      return value;
+    }
+    // A weak sleep (only paused streams wait) does not keep the script alive.
+    const sleep = (ms, weak) => new Promise(resolve => {
+      const timer = setTimeout(resolve, ms);
+      if (weak) timer?.unref?.();
+      wake = () => { clearTimeout(timer); resolve(); };
+    });
+    async function client() {
+      if (!opening) {
+        const epoch = generation;
+        const pending = raw("open", []).then(async value => {
+          if (epoch !== generation) { await raw("close", [value.id]).catch(() => {}); throw new XlsxError("XLSX client closed", "INTERNAL"); }
+          return value.id;
+        });
+        opening = pending;
+        pending.catch(() => { if (opening === pending) opening = null; });
+      }
+      return opening;
+    }
+    function forget(record) { if (records.get(record.key) === record) records.delete(record.key); record.fragments = []; record.paused = false; }
+    function finish(record) { forget(record); record.settled = true; record.release?.(); record.always?.(); }
+    function settle(record, value) { finish(record); record.resolve(value); }
+    function reject(record, error) { finish(record); record.reject(error); }
+    const abandon = record => { if (record.key !== null) raw("cancel", [record.client, record.key]).catch(() => {}); };
+    const poke = () => { if (pumping) wake?.(); else setTimeout(pump, 0); };
+    function progress(record, value) {
+      if (record.settled || !record.callback) return;
+      // Rhino cancels the job when onProgress throws, and the call ends with the thrown value.
+      const fail = error => { if (record.settled) throw error; reject(record, error); abandon(record); };
+      try {
+        const result = record.callback(value);
+        if (result && typeof result.then === "function") result.then(null, fail);
+      } catch (error) { fail(error); }
+    }
+    function viewerEvent(record, value) {
+      const state = record.view;
+      if (state.closed || !plain(value)) return;
+      if (value.type === "select") return state.emit("select", {sheet: value.sheet, row: value.row, col: value.col, values: value.values});
+      if (value.type !== "close") return;
+      state.closed = true; state.reason = typeof value.reason === "string" ? value.reason : "closed";
+      forget(record);
+      state.emit("close", {reason: state.reason});
+    }
+    function route(record, event) {
+      const value = revive(event.value);
+      if (event.type === "progress") return progress(record, value);
+      if (event.type === "rows") return record.stream?.push(value);
+      if (event.type === "event") return record.view ? viewerEvent(record, value) : void (record.early ||= []).push(value);
+      if (record.view) return event.type === "reject" ? viewerEvent(record, {type: "close", reason: "error"}) : undefined;
+      if (event.type === "reject") return record.stream ? record.stream.end(failure(value), true) : reject(record, failure(value));
+      if (event.type !== "resolve") return;
+      if (record.stream) return record.stream.end(value, false);
+      if (record.operation !== "view") return settle(record, record.wrap ? record.wrap(value, record) : value);
+      // The view operation stays polled for the viewer's events; those that came before its answer are replayed.
+      const session = viewSession(record, value || {});
+      record.settled = true; record.resolve(session);
+      const early = record.early || []; record.early = null;
+      for (const item of early) viewerEvent(record, item);
+    }
+    async function pump() {
+      if (pumping || !records.size) return;
+      pumping = true; const epoch = generation;
+      try {
+        const id = await client();
+        for (let idle = 0; epoch === generation && records.size;) {
+          // A paused stream is left out, so its events stay on the host and its reader waits.
+          const keys = [];
+          for (const [key, record] of records) if (!record.paused) keys.push(key);
+          if (!keys.length) { await sleep(200, true); continue; }
+          const batch = await raw("poll", [id, keys]);
+          if (epoch !== generation) break;
+          for (const part of batch) {
+            const record = records.get(part.id); if (!record) continue;
+            record.fragments.push(Buffer.from(part.data, "base64"));
+            if (part.last) {
+              const event = JSON.parse(Buffer.concat(record.fragments).toString("utf8")); record.fragments = [];
+              route(record, event);
+            }
+          }
+          if (batch.length) { idle = 0; continue; }
+          await sleep(Math.min(200, 25 * 2 ** Math.min(3, idle++)));
+        }
+      } catch (error) {
+        if (epoch === generation) {
+          const reason = failure(error);
+          for (const record of [...records.values()]) record.view ? viewerEvent(record, {type: "close", reason: "error"}) : reject(record, reason);
+          const old = opening; opening = null; generation++; objects.clear();
+          old?.then(id => raw("close", [id])).catch(() => {});
+        }
+      } finally { pumping = false; if (records.size && epoch === generation) setTimeout(pump, 0); }
+    }
+    async function begin(record, label, min, max, args, options) {
+      if (args.length < min) throw invalid(label + " needs at least " + min + " argument(s), got " + args.length);
+      if (args.length > max) throw invalid(label + " takes at most " + max + " argument(s), got " + args.length);
+      options.guard?.();
+      record.callback = takeProgress(record.operation, args);
+      const payload = (options.prefix || []).concat(options.encoded ? args : payloadOf(args));
+      // The calls on one object start in the script's order, each once the previous one settled.
+      if (record.after) await record.after;
+      if (record.settled) return;
+      if (options.owner && options.owner.epoch !== generation) throw closed(options.owner.noun);
+      if (options.before) await options.before();
+      if (record.settled) return;
+      const epoch = record.epoch = generation;
+      record.client = await client();
+      if (record.settled) return;
+      if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");
+      const descriptor = await raw("start", [record.client, record.operation, payload], permissions(record.operation));
+      record.key = descriptor.id;
+      if (record.settled) return abandon(record);
+      if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");
+      records.set(record.key, record);
+      // A stream lets the next call on its object start (a callback may read the sheet while it runs).
+      if (record.stream) record.release?.();
+      poke();
+    }
+    // options: prefix (the object id), guard, owner (the object whose calls stay in order), wrap(value, record) for the
+    // answer, before() awaited when the call's turn came, encoded (arguments already in their JSON form), setup(record),
+    // always() once the call settled.
+    function invoke(operation, label, min, max, args, options = {}) {
+      const record = {operation, key: null, client: null, epoch: generation, fragments: [], settled: false, callback: null, view: null,
+        early: null, stream: null, paused: false, wrap: options.wrap || null, after: null, release: null, always: options.always || null};
+      const promise = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
+      if (options.owner) {
+        // The next call waits for this one and for those before it (a call cancelled in the queue releases only itself).
+        const after = record.after = options.owner.chain, own = new Promise(resolve => { record.release = resolve; });
+        options.owner.chain = after.then(() => own);
+      }
+      options.setup?.(record);
+      Object.defineProperty(promise, "cancel", {value: function cancel() {
+        if (record.settled) return false;
+        reject(record, new XlsxError("XLSX operation cancelled", "CANCELLED"));
+        abandon(record);
+        return true;
+      }});
+      begin(record, label, min, max, args, options).catch(error => { if (!record.settled) reject(record, failure(error)); });
+      return promise;
+    }
+    // Sheet.eachRow's stream: chunks wait here for the callback, one at a time; two waiting chunks pause the poll of the
+    // operation, so the host's reader waits as well (RuntimeXlsxBridge.EACH_ROW_PENDING_CHUNKS).
+    const rowStream = callback => record => {
+      const queue = [];
+      let draining = false, count = 0, end = null;
+      async function drain() {
+        if (draining) return;
+        draining = true;
+        try {
+          while (queue.length && !record.settled) {
+            const chunk = queue.shift();
+            if (queue.length < 2 && record.paused) { record.paused = false; poke(); }
+            let answer = callback(chunk.rows, chunk.startRow);
+            if (answer && typeof answer.then === "function") answer = await answer;
+            if (record.settled) return;
+            count += Array.isArray(chunk.rows) ? chunk.rows.length : 0;
+            // As in Rhino, only `false` stops, and the rows of the stopping chunk count.
+            if (answer === false) { settle(record, count); return abandon(record); }
+          }
+          if (end && !queue.length && !record.settled) end.failed ? reject(record, end.value) : settle(record, count);
+        } catch (error) {
+          if (!record.settled) { reject(record, error); abandon(record); }
+        } finally { draining = false; }
+      }
+      record.stream = {
+        push(chunk) {
+          if (record.settled || !plain(chunk)) return;
+          queue.push(chunk);
+          if (queue.length >= 2) record.paused = true;
+          drain();
+        },
+        end(value, failed) { forget(record); end = {value, failed}; drain(); }
+      };
+    };
+    // `eachRow(options?)`: an async iterator of `{ rows, startRow }` over the same stream; the chunk handed out holds the
+    // stream until the next `next()`, and `return()` (a `break` of `for await`) or `cancel()` stops the reader.
+    function rowIterator(start) {
+      let promise = null, ready = null, resume = null, done = false, error = null, failed = false;
+      const waiters = [];
+      const item = value => ({value, done: false});
+      function deliver(rows, startRow) {
+        return new Promise(answer => {
+          const chunk = {rows, startRow};
+          if (!waiters.length) { ready = {chunk, answer}; return; }
+          waiters.shift().resolve(item(chunk));
+          if (waiters.length) answer(true); else resume = answer;
+        });
+      }
+      function end(value, isError) {
+        if (done) return;
+        done = true;
+        const list = waiters.splice(0);
+        if (isError && !list.length) { error = value; failed = true; return; }
+        list.forEach((waiter, index) => isError && index === 0 ? waiter.reject(value) : waiter.resolve({value: undefined, done: true}));
+      }
+      function stop() {
+        if (done && !promise) return false;
+        const running = !done;
+        done = true;
+        promise?.cancel();
+        ready?.answer(false); ready = null;
+        resume?.(false); resume = null;
+        for (const waiter of waiters.splice(0)) waiter.resolve({value: undefined, done: true});
+        return running;
+      }
+      const iterator = {
+        next() {
+          if (!promise && !done) { promise = start(deliver); promise.then(() => end(), value => end(value, true)); }
+          if (resume) { const answer = resume; resume = null; answer(true); }
+          if (ready) { const {chunk, answer} = ready; ready = null; resume = answer; return Promise.resolve(item(chunk)); }
+          if (failed) { failed = false; const value = error; error = null; return Promise.reject(value); }
+          if (done) return Promise.resolve({value: undefined, done: true});
+          return new Promise((resolve, reject) => waiters.push({resolve, reject}));
+        },
+        return(value) { stop(); return Promise.resolve({value, done: true}); },
+        [Symbol.asyncIterator]() { return this; }
+      };
+      Object.defineProperty(iterator, "cancel", {value: function cancel() { return stop(); }});
+      return iterator;
+    }
+    // Workbook: Rhino's methods over `workbook.<name>` operations of the id `open` / `create` answered; `format` and `mode`
+    // are read once, `properties()` answers the live `{ format, mode, isClosed }`.
+    const WORKBOOK = [["info", 0, 0], ["sheetNames", 0, 0], ["sheet", 1, 1], ["addSheet", 1, 2], ["removeSheet", 1, 1],
+      ["renameSheet", 2, 2], ["copySheet", 2, 2], ["moveSheet", 2, 2], ["setSheetHidden", 2, 2], ["createStyle", 1, 1],
+      ["recalc", 0, 0], ["save", 0, 2]];
+    const SHEET_ANSWERS = new Set(["sheet", "addSheet", "copySheet"]), SHEET_CHANGES = new Set(["renameSheet", "removeSheet"]);
+    function workbookOf(reference, epoch) {
+      const known = objects.get(reference.id);
+      if (known) return known.object;
+      const id = reference.id, format = reference.format, mode = reference.mode;
+      const owner = {chain: Promise.resolve(), epoch, closed: false, noun: "workbook", sheets: new Set()};
+      let closing = null;
+      const isClosed = () => owner.closed || epoch !== generation;
+      owner.guard = () => { if (isClosed()) throw closed("workbook"); };
+      // After a rename or a removal the known sheets read their names again (a sheet removed answers SHEET_NOT_FOUND).
+      const refresh = () => Promise.all([...owner.sheets].map(sheetId => {
+        const entry = objects.get(sheetId);
+        return entry && invoke("sheet.properties", "Sheet.properties", 0, 0, [], {prefix: [sheetId]})
+          .then(value => entry.update(value), error => { if (error?.code === "SHEET_NOT_FOUND") entry.state.removed = true; });
+      }));
+      const book = {};
+      Object.defineProperties(book, {
+        format: {value: format, enumerable: true},
+        mode: {value: mode, enumerable: true},
+        isClosed: {get: isClosed, enumerable: true}
+      });
+      for (const [name, min, max] of WORKBOOK) {
+        const wrap = SHEET_ANSWERS.has(name) ? value => sheetOf(value, owner) : SHEET_CHANGES.has(name) ? value => refresh().then(() => value) : null;
+        for (const suffix of SUFFIXES) {
+          book[name + suffix] = named(name + suffix, (...args) =>
+            invoke("workbook." + name, "Workbook." + name + suffix, min, max, args, {prefix: [id], owner, guard: owner.guard, wrap}));
+        }
+      }
+      book.properties = named("properties", (...args) =>
+        invoke("workbook.properties", "Workbook.properties", 0, 0, args, {prefix: [id], owner, guard: owner.guard}));
+      // Idempotent and after the calls before it; the execution's end closes a workbook the script left open.
+      const drop = () => { objects.delete(id); for (const sheetId of owner.sheets) objects.delete(sheetId); };
+      const close = () => closing ||= (owner.closed = true, epoch !== generation ? Promise.resolve()
+        : invoke("workbook.close", "Workbook.close", 0, 0, [], {prefix: [id], owner, always: drop}).then(() => undefined, () => undefined));
+      book.close = named("close", close);
+      book.closeAsync = named("closeAsync", close);
+      book.toString = named("toString", () => "Workbook { format: " + format + ", mode: " + mode + (isClosed() ? ", closed" : "") + " }");
+      objects.set(id, {object: Object.freeze(book)});
+      return objects.get(id).object;
+    }
+    // Sheet: `sheet.<name>` operations of its id; `name` follows renames, `properties()` answers the live `{ name, index,
+    // rows, cols, dimension }`.
+    const SHEET = [["read", 0, 1], ["cell", 1, 3], ["set", 2, 2], ["setRows", 2, 3], ["append", 1, 1], ["insertRows", 1, 2],
+      ["deleteRows", 1, 2], ["insertColumns", 1, 2], ["deleteColumns", 1, 2], ["clear", 0, 1], ["setStyle", 2, 2],
+      ["setColumnWidth", 2, 2], ["setRowHeight", 2, 2], ["merge", 1, 1], ["unmerge", 1, 1], ["merges", 0, 0], ["freeze", 1, 2],
+      ["autoFilter", 1, 1], ["setHyperlink", 2, 3], ["setComment", 2, 3], ["addImage", 2, 2], ["addConditionalFormat", 2, 2],
+      ["conditionalFormats", 0, 0], ["addValidation", 2, 2], ["validations", 0, 0], ["clearRules", 1, 1], ["find", 1, 2],
+      ["sort", 1, 2]];
+    function sheetOf(reference, owner) {
+      const known = objects.get(reference.id);
+      if (known) { known.update(reference); return known.object; }
+      const id = reference.id, state = {name: String(reference.name), removed: false};
+      const update = value => { if (plain(value) && typeof value.name === "string") state.name = value.name; return value; };
+      const options = extra => Object.assign({prefix: [id], owner, guard: owner.guard}, extra);
+      const sheet = {};
+      Object.defineProperty(sheet, "name", {get: () => state.name, enumerable: true});
+      for (const [name, min, max] of SHEET) {
+        for (const suffix of SUFFIXES) {
+          sheet[name + suffix] = named(name + suffix, (...args) => invoke("sheet." + name, "Sheet." + name + suffix, min, max, args, options()));
+        }
+      }
+      for (const suffix of SUFFIXES) {
+        sheet["eachRow" + suffix] = named("eachRow" + suffix, (...args) => {
+          const label = "Sheet.eachRow" + suffix;
+          if (typeof args[0] !== "function") {
+            return rowIterator(callback => invoke("sheet.eachRow", label, 0, 1, args, options({setup: rowStream(callback)})));
+          }
+          if (args.length > 2) return rejected(invalid(label + " takes at most 2 argument(s), got " + args.length));
+          return invoke("sheet.eachRow", label, 0, 1, args.slice(1), options({setup: rowStream(args[0])}));
+        });
+      }
+      sheet.properties = named("properties", (...args) => invoke("sheet.properties", "Sheet.properties", 0, 0, args, options({wrap: update})));
+      sheet.toString = named("toString", () => "Sheet { name: " + state.name + (state.removed ? ", removed" : "") + " }");
+      objects.set(id, {object: Object.freeze(sheet), update, state});
+      owner.sheets.add(id);
+      return objects.get(id).object;
+    }
+    // Writer: `writer.<name>` operations of the id `createWriter` answered. Rows of `addRow` without options wait here and
+    // leave as one `addRows` of ROW_CHUNK_ROWS (the host's Writer buffers the same way); any other call sends them first,
+    // and a close whose rows fail aborts the writer as the host does. `close({ onProgress })` reports the finish (Q40).
+    const WRITER_ROWS = 1000;
+    function writerOf(reference, epoch) {
+      const known = objects.get(reference.id);
+      if (known) return known.object;
+      const id = reference.id, format = reference.format;
+      const owner = {chain: Promise.resolve(), epoch, closed: false, noun: "writer"};
+      // `counted`: rows sent or on their way; rows of a failed send go back to the buffer.
+      let buffer = [], counted = 0;
+      const isClosed = () => owner.closed || epoch !== generation;
+      const guard = () => { if (isClosed()) throw closed("writer"); };
+      const options = extra => Object.assign({prefix: [id], owner}, extra);
+      const count = rows => value => { counted += rows; return value; };
+      function send() {
+        if (!buffer.length) return null;
+        const rows = buffer; buffer = []; counted += rows.length;
+        const sending = invoke("writer.addRows", "Writer.addRow", 1, 1, [rows], options({encoded: true}));
+        sending.catch(() => { counted -= rows.length; buffer = rows.concat(buffer); });
+        return sending;
+      }
+      const ahead = (sending, abort) => sending && (() => sending.then(() => undefined, error => {
+        if (abort) invoke("writer.abort", "Writer.abort", 0, 0, [], {prefix: [id]}).catch(() => {});
+        throw error;
+      }));
+      const drop = () => { objects.delete(id); };
+      const writer = {};
+      Object.defineProperties(writer, {
+        format: {value: format, enumerable: true},
+        rowCount: {get: () => counted + buffer.length, enumerable: true}
+      });
+      const METHODS = {
+        addSheet: label => (...args) => {
+          const sending = send();
+          return invoke("writer.addSheet", label, 1, 2, args, options({guard, before: ahead(sending)}));
+        },
+        addRow: label => (...args) => {
+          const row = args[0];
+          if (args.length >= 1 && args.length <= 2 && (args[1] === undefined || args[1] === null) && !isClosed()
+            && (Array.isArray(row) || plain(row) && !own(row, "onProgress"))) {
+            try { buffer.push(payloadOf([row])[0]); } catch (error) { return rejected(error); }
+            return buffer.length >= WRITER_ROWS ? send() : resolved(null);
+          }
+          const sending = send();
+          return invoke("writer.addRow", label, 1, 2, args, options({guard, before: ahead(sending), wrap: count(1)}));
+        },
+        addRows: label => (...args) => {
+          const sending = send(), rows = Array.isArray(args[0]) ? args[0].length : 0;
+          return invoke("writer.addRows", label, 1, 1, args, options({guard, before: ahead(sending), wrap: count(rows)}));
+        },
+        close: label => (...args) => {
+          if (args.length > 1) return rejected(invalid(label + " takes at most 1 argument(s), got " + args.length));
+          if (isClosed()) return rejected(closed("writer"));
+          const sending = send();
+          owner.closed = true;
+          return invoke("writer.close", label, 0, 1, args, options({before: ahead(sending, true), always: drop}));
+        },
+        // Idempotent, as Rhino's abort of a writer that ended.
+        abort: label => (...args) => {
+          if (args.length > 0) return rejected(invalid(label + " takes at most 0 argument(s), got " + args.length));
+          if (isClosed()) return resolved(null);
+          buffer = []; owner.closed = true;
+          return invoke("writer.abort", label, 0, 0, args, options({always: drop}));
+        }
+      };
+      for (const [name, make] of Object.entries(METHODS)) {
+        for (const suffix of SUFFIXES) writer[name + suffix] = named(name + suffix, make("Writer." + name + suffix));
+      }
+      writer.toString = named("toString", () => "Writer { format: " + format + ", rowCount: " + (counted + buffer.length) + " }");
+      objects.set(id, {object: Object.freeze(writer)});
+      return objects.get(id).object;
+    }
+    // SheetViewSession: `select` / `close` events from the view operation's stream; up to 32 of each name wait for a
+    // listener. `close()` leaves the viewer to the user without a `close` event, `close({ finish: true })` finishes it and
+    // the `close` event (reason `finished`) follows; other reasons are `closed`, `replaced`, `timeout`, `overflow` (a
+    // backlog the script did not drain) and `error` (the bridge failed).
+    function viewSession(record, descriptor) {
+      const id = descriptor.id, listeners = new Map(), buffered = new Map();
+      const state = record.view = {closed: false, reason: null, emit};
+      const owner = {chain: Promise.resolve(), epoch: record.epoch, noun: "viewer session"};
+      const session = {};
+      function emit(name, value) {
+        const list = listeners.get(name);
+        if (!list || !list.length) {
+          const queue = buffered.get(name) || [];
+          queue.push(value); if (queue.length > 32) queue.shift();
+          buffered.set(name, queue);
+          return;
+        }
+        for (const entry of [...list]) {
+          if (entry.once) drop(name, entry);
+          // Off the poll: a throw of a listener is the script's uncaught error.
+          try { entry.listener.call(session, value); } catch (error) { setTimeout(() => { throw error; }, 0); }
+        }
+      }
+      function drop(name, entry) {
+        const list = listeners.get(name); if (!list) return;
+        const index = list.indexOf(entry); if (index >= 0) list.splice(index, 1);
+        if (!list.length) listeners.delete(name);
+      }
+      function add(name, listener, once) {
+        if (typeof listener !== "function") throw new TypeError("SheetViewSession listener must be a function, got " + brief(listener));
+        const key = String(name), list = listeners.get(key) || [];
+        list.push({listener, once}); listeners.set(key, list);
+        const queued = buffered.get(key);
+        if (queued?.length) { buffered.delete(key); queueMicrotask(() => { for (const value of queued) emit(key, value); }); }
+        return session;
+      }
+      function remove(name, listener) {
+        const key = String(name), entry = listeners.get(key)?.find(item => item.listener === listener);
+        if (entry) drop(key, entry);
+        return session;
+      }
+      const guard = () => { if (state.closed) throw closed("viewer session"); };
+      const detach = () => { if (state.closed) return; state.closed = true; forget(record); abandon(record); };
+      const options = extra => Object.assign({prefix: [id], owner}, extra);
+      Object.defineProperties(session, {
+        isClosed: {get: () => state.closed, enumerable: true},
+        reason: {get: () => state.reason, enumerable: true}
+      });
+      session.on = session.addListener = named("on", (name, listener) => add(name, listener, false));
+      session.once = named("once", (name, listener) => add(name, listener, true));
+      session.off = session.removeListener = named("off", (name, listener) => remove(name, listener));
+      session.removeAllListeners = named("removeAllListeners", name => {
+        if (name === undefined) listeners.clear(); else listeners.delete(String(name));
+        return session;
+      });
+      session.listenerCount = named("listenerCount", name => listeners.get(String(name))?.length || 0);
+      session.update = named("update", (...args) => invoke("view.update", "SheetViewSession.update", 1, 1, args, options({guard, wrap: () => session})));
+      session.select = named("select", (...args) => invoke("view.select", "SheetViewSession.select", 1, 1, args, options({guard, wrap: () => session})));
+      session.state = named("state", (...args) => invoke("view.state", "SheetViewSession.state", 0, 0, args, options({guard})));
+      session.close = named("close", (...args) => {
+        if (args.length > 1) return rejected(invalid("SheetViewSession.close takes at most 1 argument(s), got " + args.length));
+        if (state.closed) return resolved(session);
+        const finishing = plain(args[0]) && args[0].finish === true;
+        // As on the host, a close that failed detaches too.
+        const closing = invoke("view.close", "SheetViewSession.close", 0, 1, args, options({wrap: () => { if (!finishing) detach(); return session; }}));
+        closing.catch(detach);
+        return closing;
+      });
+      session.toString = named("toString", () => "SheetViewSession { " + (state.closed ? "closed" : "open") + " }");
+      return Object.freeze(session);
+    }
+    // The module table of Rhino's `xlsx` (appendix B.1) with its argument counts; each name but `isAvailable` has an
+    // `xxxAsync` twin.
+    const MODULE = [["isAvailable", 0, 0], ["info", 1, 2], ["sheetNames", 1, 2], ["read", 1, 2], ["readAll", 1, 2], ["write", 2, 3],
+      ["writeAll", 2, 3], ["append", 2, 3], ["convert", 1, 3], ["toCsv", 1, 3], ["merge", 1, 3], ["split", 1, 3], ["dedupe", 1, 3],
+      ["recalc", 1, 2], ["encrypt", 1, 3], ["decrypt", 1, 3], ["sniff", 1, 2], ["open", 1, 2], ["create", 0, 1], ["createWriter", 1, 2],
+      ["view", 1, 2]];
+    const api = {XlsxError};
+    for (const [name, min, max] of MODULE) {
+      const wrap = name === "open" || name === "create" ? (value, record) => workbookOf(value, record.epoch)
+        : name === "createWriter" ? (value, record) => writerOf(value, record.epoch) : null;
+      for (const suffix of name === "isAvailable" ? [""] : SUFFIXES) {
+        api[name + suffix] = named(name + suffix, (...args) => invoke(name, "xlsx." + name + suffix, min, max, args, {wrap}));
+      }
+    }
+    return Object.freeze(api);
+  }
+  // End shared XLSX facade.
+
+  let __autojs6_xlsx_cache = null;
+  function __autojs6_limited_xlsx() { return __autojs6_xlsx_cache ||= __autojs6_create_xlsx(__autojs6_call_autojs); }
 
   // Shared TTS facade. Node, Workers and Bun use the same task and event semantics.
   function __autojs6_create_tts(call) {
@@ -41330,6 +41910,7 @@ std::string buildEmbeddedScriptExecutionSource(
     video: function() { return __autojs6_limited_media_studio().video; },
     audio: function() { return __autojs6_limited_media_studio().audio; },
     pdf: function() { return __autojs6_limited_pdf(); },
+    xlsx: function() { return __autojs6_limited_xlsx(); },
     speech: function() { return __autojs6_limited_speech(); },
     tts: function() { return __autojs6_limited_tts(); },
     tasks: function() { return __autojs6_limited_tasks(); },

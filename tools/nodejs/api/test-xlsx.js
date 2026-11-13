@@ -1,0 +1,689 @@
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), {spawnSync} = require('node:child_process');
+const root = path.join(__dirname, '../../..');
+const source = fs.readFileSync(path.join(root, 'app/src/main/cpp/node_bridge_sources.cpp'), 'utf8');
+const facade = source.slice(source.indexOf('  // Shared XLSX facade'), source.indexOf('  // End shared XLSX facade.'));
+const factory = new Function(facade + ';return __autojs6_create_xlsx;')();
+// Listeners run from the poll and rethrow from a timer; this copy collects what they throw instead.
+const collecting = thrown => new Function('setTimeout', facade + ';return __autojs6_create_xlsx;')((task, ms) =>
+  setTimeout(() => { try { task(); } catch (error) { thrown.push(error.message); } }, ms));
+const NL = String.fromCharCode(10);
+
+// The host tables (AutoJs6 RuntimeXlsxBridge / XlsxHandles, 3-Tally Sheet P1.4) and the capability rule of
+// XlsxScriptCapabilities.requiredFor; a checkout of the host next to this repository is compared with them below.
+const MODULE = [['isAvailable', 0, 0], ['info', 1, 2], ['sheetNames', 1, 2], ['read', 1, 2], ['readAll', 1, 2], ['write', 2, 3],
+  ['writeAll', 2, 3], ['append', 2, 3], ['convert', 1, 3], ['toCsv', 1, 3], ['merge', 1, 3], ['split', 1, 3], ['dedupe', 1, 3],
+  ['recalc', 1, 2], ['encrypt', 1, 3], ['decrypt', 1, 3], ['sniff', 1, 2], ['open', 1, 2], ['create', 0, 1], ['createWriter', 1, 2],
+  ['view', 1, 2]];
+const WORKBOOK = [['info', 0, 0], ['sheetNames', 0, 0], ['sheet', 1, 1], ['addSheet', 1, 2], ['removeSheet', 1, 1],
+  ['renameSheet', 2, 2], ['copySheet', 2, 2], ['moveSheet', 2, 2], ['setSheetHidden', 2, 2], ['createStyle', 1, 1], ['recalc', 0, 0],
+  ['save', 0, 2]];
+const SHEET = [['read', 0, 1], ['cell', 1, 3], ['set', 2, 2], ['setRows', 2, 3], ['append', 1, 1], ['insertRows', 1, 2],
+  ['deleteRows', 1, 2], ['insertColumns', 1, 2], ['deleteColumns', 1, 2], ['clear', 0, 1], ['setStyle', 2, 2], ['setColumnWidth', 2, 2],
+  ['setRowHeight', 2, 2], ['merge', 1, 1], ['unmerge', 1, 1], ['merges', 0, 0], ['freeze', 1, 2], ['autoFilter', 1, 1],
+  ['setHyperlink', 2, 3], ['setComment', 2, 3], ['addImage', 2, 2], ['addConditionalFormat', 2, 2], ['conditionalFormats', 0, 0],
+  ['addValidation', 2, 2], ['validations', 0, 0], ['clearRules', 1, 1], ['find', 1, 2], ['sort', 1, 2]];
+const WRITER = [['addSheet', 1, 2], ['addRow', 1, 2], ['addRows', 1, 1], ['close', 0, 1], ['abort', 0, 0]];
+const VIEW = [['update', 1, 1], ['select', 1, 1], ['state', 0, 0], ['close', 0, 1]];
+const MODULE_WRITES = ['write', 'writeAll', 'append', 'convert', 'toCsv', 'merge', 'split', 'dedupe', 'recalc', 'encrypt', 'decrypt', 'createWriter'];
+const pairs = list => list.flatMap(([name]) => [name, name + 'Async']);
+const EXPORTS = ['XlsxError', ...MODULE.flatMap(([name]) => name === 'isAvailable' ? [name] : [name, name + 'Async'])];
+const WORKBOOK_MEMBERS = ['format', 'mode', 'isClosed', ...pairs(WORKBOOK), 'properties', 'close', 'closeAsync', 'toString'];
+const SHEET_MEMBERS = ['name', ...pairs(SHEET), 'eachRow', 'eachRowAsync', 'properties', 'toString'];
+const WRITER_MEMBERS = ['format', 'rowCount', ...pairs(WRITER), 'toString'];
+const SESSION_MEMBERS = ['isClosed', 'reason', 'addListener', 'on', 'once', 'removeListener', 'off', 'removeAllListeners', 'listenerCount',
+  'update', 'select', 'state', 'close', 'toString'];
+function requiredFor(operation) {
+  const [owner, name] = operation.includes('.') ? operation.split('.') : ['xlsx', operation];
+  if (owner === 'view' || name === 'view') return ['files', 'ui'];
+  if (owner === 'writer' || operation === 'workbook.save' || owner === 'xlsx' && MODULE_WRITES.includes(name)) return ['files', 'files.write'];
+  return ['files'];
+}
+
+// A host xlsx bridge: an operation client whose events come back in 23-byte fragments. hook.start sees a started operation
+// ({name, input, id, reply}); answering a boolean means it replied itself (false: the operation stays pending). Sheets keep
+// one id per workbook and name, as the host's handle register does.
+function fixture(hook = {}, create = factory) {
+  let next = 0;
+  const clients = new Map(), calls = [], sheets = new Map(), names = new Map(), removed = new Set();
+  const send = (client, id, type, value) => {
+    const queue = clients.get(client); if (!queue) return;
+    const bytes = Buffer.from(JSON.stringify({type, value}));
+    for (let offset = 0; offset < bytes.length; offset += 23) queue.push({id, data: bytes.subarray(offset, offset + 23).toString('base64'), last: offset + 23 >= bytes.length});
+  };
+  const sheetOf = (book, selector) => {
+    const name = typeof selector === 'string' ? selector : 'Sheet' + selector, key = book + '/' + name;
+    if (!sheets.has(key)) { const id = 'sheet-' + ++next; sheets.set(key, id); names.set(id, name); }
+    return sheets.get(key);
+  };
+  const reference = (book, selector) => { const id = sheetOf(book, selector); return {id, type: 'Sheet', name: names.get(id), workbook: book}; };
+  const native = async (module, method, args, options) => {
+    const entry = {module, method, args, options}; calls.push(entry);
+    assert.equal(module, 'xlsx'); assert.equal(options.timeoutMs, 10000);
+    if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
+    if (method === 'close') return clients.delete(args[0]);
+    assert(clients.has(args[0]), 'closed client');
+    if (method === 'cancel') { const queue = clients.get(args[0]); clients.set(args[0], queue.filter(x => x.id !== args[1])); return true; }
+    if (method === 'poll') {
+      if (hook.poll) await hook.poll(args);
+      const queued = clients.get(args[0]), found = [];
+      for (let i = 0; i < queued.length && found.length < 3;) {
+        if (args[1].includes(queued[i].id)) found.push(...queued.splice(i, 1)); else i++;
+      }
+      return found;
+    }
+    assert.equal(method, 'start');
+    const [client, name, input] = args, id = entry.id = 'op-' + ++next;
+    const reply = (type, value) => send(client, id, type, value);
+    if (hook.start && typeof await hook.start({client, name, input, id, reply}) === 'boolean') return {id};
+    if (name === 'isAvailable') reply('resolve', true);
+    else if (name === 'open' || name === 'create') reply('resolve', {id, type: 'Workbook', format: 'xlsx', mode: name === 'open' ? 'edit' : 'create'});
+    else if (name === 'createWriter') reply('resolve', {id, type: 'Writer', format: input[1]?.format || 'xlsx'});
+    else if (name === 'view') reply('resolve', {id, type: 'SheetViewSession'});
+    else if (name === 'read' || name === 'sheet.read') reply('resolve', [['name', 'when'], ['a', {$d: 86400000}]]);
+    else if (name === 'workbook.sheet' || name === 'workbook.addSheet') reply('resolve', reference(input[0], input[1]));
+    else if (name === 'workbook.copySheet') reply('resolve', reference(input[0], input[2]));
+    else if (name === 'workbook.renameSheet') {
+      const sheet = sheetOf(input[0], input[1]); names.set(sheet, input[2]); sheets.set(input[0] + '/' + input[2], sheet); reply('resolve', null);
+    } else if (name === 'workbook.removeSheet') { removed.add(sheetOf(input[0], input[1])); reply('resolve', null); }
+    else if (name === 'workbook.properties') reply('resolve', {format: 'xlsx', mode: 'edit', isClosed: false});
+    else if (name === 'sheet.properties') {
+      if (removed.has(input[0])) reply('reject', {code: 'SHEET_NOT_FOUND', message: "the sheet '" + names.get(input[0]) + "' was removed"});
+      else reply('resolve', {name: names.get(input[0]), index: 1, rows: 10, cols: 2, dimension: 'A1:B10'});
+    } else if (name === 'sheet.cell') reply('resolve', 'v');
+    else if (name === 'view.state') reply('resolve', {sheet: 'S', row: 2, col: 1, rows: 3, cols: 2, token: 't', visible: true});
+    else if (name === 'view.close') {
+      // The viewer plugin answers a finishing close with its close event on the view operation (RuntimeXlsxBridge.Viewer).
+      reply('resolve', null); if (input[1]?.finish) send(client, input[0], 'event', {type: 'close', reason: 'finished'});
+    } else if (name === 'writer.close') { reply('progress', {percent: 100, stage: 'close'}); reply('resolve', {path: '/sdcard/out.xlsx', rows: 3, sizeBytes: 9}); }
+    else if (name.includes('.')) reply('resolve', null);
+    else reply('resolve', {path: '/sdcard/out-' + id + '.xlsx', rows: 1, sizeBytes: 2048});
+    return {id};
+  };
+  const xlsx = create(native);
+  return {xlsx, clients, calls, send,
+    started: name => calls.filter(x => x.method === 'start' && x.args[1] === name),
+    starts: () => calls.filter(x => x.method === 'start').map(x => x.args[1]),
+    cancels: () => calls.filter(x => x.method === 'cancel').map(x => x.args[1])};
+}
+const until = async (condition, label) => {
+  for (let n = 0; n < 400; n++) { if (condition()) return; await new Promise(resolve => setTimeout(resolve, 5)); }
+  assert.fail('timed out waiting for ' + label);
+};
+const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+const invalid = (promise, message) => assert.rejects(promise, error => error.name === 'XlsxError' && error.code === 'INVALID_ARGUMENT'
+  && (message === undefined || error.message === message) || assert.fail(error.code + ': ' + error.message));
+
+test('xlsx lists the 42 Rhino exports of the host module table, frozen, with Rhino XlsxError', () => {
+  const {xlsx} = fixture();
+  assert.deepEqual(Object.keys(xlsx), EXPORTS);
+  assert.equal(EXPORTS.length, 42);
+  assert(Object.isFrozen(xlsx));
+  assert.equal(xlsx.read.name, 'read'); assert.equal(xlsx.createWriterAsync.name, 'createWriterAsync');
+  const error = new xlsx.XlsxError('the sheet is missing', 'SHEET_NOT_FOUND');
+  assert(error instanceof Error); assert(error instanceof xlsx.XlsxError);
+  assert.equal(error.name, 'XlsxError'); assert.equal(error.constructor, xlsx.XlsxError);
+  assert.equal(String(error), 'XlsxError [SHEET_NOT_FOUND]: the sheet is missing');
+  assert.deepEqual(Object.keys(error), ['code']);
+  assert.equal(Object.getOwnPropertyDescriptor(error, 'message').enumerable, false);
+  assert.equal(typeof error.stack, 'string');
+  const plain = xlsx.XlsxError('x');
+  assert(plain instanceof xlsx.XlsxError); assert.equal(plain.code, 'INTERNAL');
+  assert.equal(String(xlsx.XlsxError(null, null)), 'XlsxError [INTERNAL]: ');
+});
+
+test('a call starts the host operation of its Rhino name; dates travel as {$d} both ways and onProgress stays here', async () => {
+  const when = new Date(Date.UTC(2026, 10, 13, 8, 30));
+  const f = fixture({start: ({name, reply}) => {
+    if (name !== 'write') return;
+    for (const [current, total] of [[1, 2], [2, 2]]) reply('progress', {percent: current * 50, stage: 'write', current, total});
+    reply('resolve', {path: '/sdcard/a.xlsx', rows: 2, sizeBytes: 9, modified: {$d: when.getTime()}});
+    return true;
+  }});
+  const seen = [];
+  const result = await f.xlsx.write('a.xlsx', [['when', when], {name: '中文', at: when}], {sheet: 'S', onProgress: p => seen.push(p.percent + ':' + p.stage)});
+  assert.deepEqual(f.started('write')[0].args[2], ['a.xlsx', [['when', {$d: when.getTime()}], {name: '中文', at: {$d: when.getTime()}}], {sheet: 'S'}]);
+  assert(result.modified instanceof Date); assert.equal(result.modified.getTime(), when.getTime());
+  assert.deepEqual(seen, ['50:write', '100:write']);
+  await f.xlsx.writeAsync('b.xlsx', [[1]], {onProgress: p => seen.push('async ' + p.percent)});
+  assert.deepEqual(seen.slice(2), ['async 50', 'async 100'], 'the Async twin starts the same operation and reports progress');
+  assert.equal(f.started('write').length, 2);
+  const rows = await f.xlsx.readAsync('a.xlsx', undefined);
+  assert.deepEqual(f.started('read')[0].args[2], ['a.xlsx'], 'trailing undefined arguments are left out');
+  assert(rows[1][1] instanceof Date); assert.equal(rows[1][1].getTime(), 86400000);
+  await f.xlsx.info('a.xlsx', null);
+  assert.deepEqual(f.started('info')[0].args[2], ['a.xlsx', null]);
+  await f.xlsx.convert('a.xlsx', undefined, {format: 'csv'});
+  assert.deepEqual(f.started('convert')[0].args[2], ['a.xlsx', null, {format: 'csv'}]);
+  assert.equal(await f.xlsx.isAvailable(), true);
+  assert.equal(f.calls.filter(x => x.method === 'open').length, 1, 'one client for the execution');
+});
+
+test('each call declares the capabilities of XlsxScriptCapabilities.requiredFor', async () => {
+  const f = fixture();
+  const declared = async (promise, name) => {
+    const value = await promise, calls = f.started(name);
+    if (name === 'view') await value.close();
+    return calls[calls.length - 1].options.permissions;
+  };
+  const args = {isAvailable: [], info: ['a.xlsx'], sheetNames: ['a.xlsx'], read: ['a.xlsx'], readAll: ['a.xlsx'], write: ['a.xlsx', [[1]]],
+    writeAll: ['a.xlsx', {S: [[1]]}], append: ['a.xlsx', [[1]]], convert: ['a.xlsx', 'a.csv'], toCsv: ['a.xlsx'], merge: [['a.xlsx', 'b.xlsx']],
+    split: ['a.xlsx'], dedupe: ['a.xlsx'], recalc: ['a.xlsx'], encrypt: ['a.xlsx', 'b.xlsx', {password: 'p'}], decrypt: ['a.xlsx', 'b.xlsx'],
+    sniff: ['a.csv'], open: ['a.xlsx'], create: [], createWriter: ['o.xlsx'], view: ['a.xlsx']};
+  for (const [name] of MODULE) {
+    assert.deepEqual(await declared(f.xlsx[name](...args[name]), name), requiredFor(name), name);
+    if (name !== 'isAvailable') assert.deepEqual(await declared(f.xlsx[name + 'Async'](...args[name]), name), requiredFor(name), name + 'Async');
+  }
+  const book = await f.xlsx.open('a.xlsx');
+  const bookArgs = {info: [], sheetNames: [], sheet: ['S'], addSheet: ['T'], removeSheet: ['T'], renameSheet: ['S', 'R'], copySheet: ['R', 'C'],
+    moveSheet: ['C', 1], setSheetHidden: ['C', true], createStyle: [{bold: true}], recalc: [], save: ['b.xlsx']};
+  for (const [name] of WORKBOOK) {
+    assert.deepEqual(await declared(book[name](...bookArgs[name]), 'workbook.' + name), requiredFor('workbook.' + name), 'Workbook.' + name);
+  }
+  const sheet = await book.sheet('S');
+  for (const [name, min] of SHEET) {
+    assert.deepEqual(await declared(sheet[name](...Array(min).fill(1)), 'sheet.' + name), ['files'], 'Sheet.' + name);
+  }
+  assert.deepEqual(await declared(sheet.eachRow(() => {}), 'sheet.eachRow'), ['files']);
+  assert.deepEqual(await declared(sheet.properties(), 'sheet.properties'), ['files']);
+  assert.deepEqual(await declared(book.properties(), 'workbook.properties'), ['files']);
+  await book.close();
+  assert.deepEqual(f.started('workbook.close')[0].options.permissions, ['files']);
+  const writer = await f.xlsx.createWriter('o.xlsx');
+  assert.deepEqual(await declared(writer.addSheet('S'), 'writer.addSheet'), ['files', 'files.write']);
+  assert.deepEqual(await declared(writer.addRow([1], {style: {bold: true}}), 'writer.addRow'), ['files', 'files.write']);
+  assert.deepEqual(await declared(writer.addRows([[1]]), 'writer.addRows'), ['files', 'files.write']);
+  assert.deepEqual(await declared(writer.close(), 'writer.close'), ['files', 'files.write']);
+  assert.deepEqual(await declared((await f.xlsx.createWriter('p.csv')).abort(), 'writer.abort'), ['files', 'files.write']);
+  const session = await f.xlsx.view('a.xlsx');
+  for (const [name, call] of [['update', () => session.update([[1]])], ['select', () => session.select(2)], ['state', () => session.state()], ['close', () => session.close()]]) {
+    assert.deepEqual(await declared(call(), 'view.' + name), ['files', 'ui'], 'SheetViewSession.' + name);
+  }
+  assert(f.calls.filter(x => x.method !== 'start').every(x => x.options.permissions.length === 0), 'client calls declare nothing');
+});
+
+test('Rhino argument checks reject with INVALID_ARGUMENT before anything starts', async () => {
+  const f = fixture();
+  await invalid(f.xlsx.read(), 'xlsx.read needs at least 1 argument(s), got 0');
+  await invalid(f.xlsx.isAvailable(1), 'xlsx.isAvailable takes at most 0 argument(s), got 1');
+  await invalid(f.xlsx.writeAsync('a.xlsx', [], {}, 1), 'xlsx.writeAsync takes at most 3 argument(s), got 4');
+  await invalid(f.xlsx.readAll('a.xlsx', {onProgress: 1}), "'options.onProgress' must be a function, got 1 (number)");
+  await invalid(f.xlsx.info(() => {}), 'argument must be JSON-compatible, got () => {} (function)');
+  const cycle = {}; cycle.self = cycle;
+  await assert.rejects(f.xlsx.write('a.xlsx', [cycle]), error => error.code === 'INVALID_ARGUMENT' && error.message.startsWith('argument must be JSON-compatible: '));
+  await assert.rejects(f.xlsx.write('a.xlsx', [[1, NaN]]), error => error.code === 'INVALID_ARGUMENT' && error.message === "'1' holds NaN, which JSON cannot carry");
+  await assert.rejects(f.xlsx.write('a.xlsx', [{at: new Date(NaN)}]), {code: 'INVALID_ARGUMENT', message: "'at' is an invalid Date"});
+  await invalid(f.xlsx.read('a.xlsx', {limit: 10n}));
+  assert.equal(f.calls.filter(x => x.method === 'start').length, 0);
+  // Only the last argument carries onProgress, never a row argument; null is skipped, and methods without progress ignore it (D47).
+  const seen = [];
+  const g = fixture({start: ({name, reply}) => { reply('progress', {percent: 1}); reply('resolve', name.includes('.') ? null : {path: 'x'}); return true; }});
+  await g.xlsx.convert('a.xlsx', 'b.csv', {onProgress: null});
+  assert.deepEqual(g.started('convert')[0].args[2], ['a.xlsx', 'b.csv', {}]);
+  await g.xlsx.info('a.xlsx', {onProgress: () => seen.push('info')});
+  assert.deepEqual(g.started('info')[0].args[2], ['a.xlsx', {}]);
+  await g.xlsx.dedupe('a.xlsx', 'b.xlsx', {onProgress: () => seen.push('dedupe')});
+  assert.deepEqual(seen, ['dedupe']);
+});
+
+test('a throwing onProgress cancels the call on the host and the call rejects with it', async () => {
+  const f = fixture({start: ({name, reply}) => { if (name === 'merge' || name === 'encrypt') { for (const percent of [1, 2, 3]) reply('progress', {percent}); return false; } }});
+  let count = 0;
+  await assert.rejects(f.xlsx.merge(['a.xlsx', 'b.xlsx'], 'c.xlsx', {onProgress: () => { count++; throw new Error('callback broke'); }}), {message: 'callback broke'});
+  assert.equal(count, 1);
+  await until(() => f.cancels().length === 1, 'cancel of merge');
+  assert.deepEqual(f.cancels(), [f.started('merge')[0].id]);
+  count = 0;
+  await assert.rejects(f.xlsx.encryptAsync('a.xlsx', 'b.xlsx', {password: 'p', onProgress: async () => { count++; throw new Error('async broke'); }}), {message: 'async broke'});
+  assert.equal(count, 1);
+  await until(() => f.cancels().length === 2, 'cancel of encrypt');
+});
+
+test('cancel() is a non-enumerable member of each answer: true while the call runs, CANCELLED, and the host cancels', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const f = fixture({start: async ({name}) => { if (name === 'toCsv') return false; if (name === 'split') { await gate; return false; } }});
+  const running = f.xlsx.toCsv('a.xlsx', 'a.csv');
+  assert.equal(Object.getOwnPropertyDescriptor(running, 'cancel').enumerable, false);
+  assert.equal(Object.getOwnPropertyDescriptor(running, 'cancel').writable, false);
+  await until(() => f.started('toCsv').length === 1, 'start');
+  await tick();
+  assert.equal(running.cancel(), true);
+  await assert.rejects(running, error => error instanceof f.xlsx.XlsxError && error.code === 'CANCELLED' && error.message === 'XLSX operation cancelled');
+  assert.equal(running.cancel(), false);
+  await until(() => f.cancels().includes(f.started('toCsv')[0].id), 'host cancel');
+  // A cancel while start is on its way reaches the host once the operation id is known.
+  const early = f.xlsx.splitAsync('a.xlsx', 'dir');
+  await until(() => f.calls.some(x => x.method === 'start' && x.args[1] === 'split'), 'start sent');
+  assert.equal(early.cancel(), true);
+  await assert.rejects(early, {code: 'CANCELLED'});
+  release();
+  await until(() => f.cancels().length === 2, 'late cancel');
+  const done = f.xlsx.isAvailable();
+  assert.equal(await done, true);
+  assert.equal(done.cancel(), false);
+});
+
+test('rejections and request failures answer XlsxError with the Rhino code and keep the capability fields', async () => {
+  const f = fixture({start: ({name, reply}) => {
+    if (name === 'info') { reply('reject', {code: 'WRONG_PASSWORD', message: 'the password is wrong'}); return true; }
+    if (name === 'sniff') throw Object.assign(new Error('unknown option'), {code: 'ERR_AUTOJS6_XLSX_INVALID_ARGUMENT'});
+    if (name === 'write') throw Object.assign(new Error('Capability files.write is not declared'), {code: 'ERR_AUTOJS6_CAPABILITY_NOT_DECLARED', capability: 'files.write', missingCapabilities: ['files.write']});
+  }});
+  await assert.rejects(f.xlsx.info('a.xlsx', {password: 'x'}), error => error instanceof f.xlsx.XlsxError && error.code === 'WRONG_PASSWORD' && error.message === 'the password is wrong');
+  await assert.rejects(f.xlsx.sniff('a.csv'), {name: 'XlsxError', code: 'INVALID_ARGUMENT', message: 'unknown option'});
+  await assert.rejects(f.xlsx.write('a.xlsx', [[1]]), error => error.code === 'ERR_AUTOJS6_CAPABILITY_NOT_DECLARED' && error.capability === 'files.write'
+    && error.missingCapabilities[0] === 'files.write');
+});
+
+test('open answers a frozen Workbook whose sheet / addSheet / copySheet answer Sheets; names follow renames and removals', async () => {
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name === 'workbook.save') { reply('progress', {percent: 50}); reply('resolve', {path: input[1] || '/sdcard/a.xlsx', sizeBytes: 9}); return true; }
+  }});
+  const book = await f.xlsx.open('a.xlsx', {password: 'p'});
+  const id = f.started('open')[0].id;
+  assert(Object.isFrozen(book));
+  assert.deepEqual(Object.keys(book), WORKBOOK_MEMBERS);
+  assert.equal(book.format, 'xlsx'); assert.equal(book.mode, 'edit'); assert.equal(book.isClosed, false);
+  assert.equal(String(book), 'Workbook { format: xlsx, mode: edit }');
+  const sheet = await book.sheet('Data');
+  assert(Object.isFrozen(sheet));
+  assert.deepEqual(Object.keys(sheet), SHEET_MEMBERS);
+  assert.deepEqual(f.started('workbook.sheet')[0].args[2], [id, 'Data']);
+  assert.equal(sheet.name, 'Data'); assert.equal(String(sheet), 'Sheet { name: Data }');
+  assert.equal(await book.sheetAsync('Data'), sheet, 'one Sheet per host id');
+  assert.deepEqual(await sheet.properties(), {name: 'Data', index: 1, rows: 10, cols: 2, dimension: 'A1:B10'});
+  assert.equal(await book.renameSheet('Data', 'Renamed'), null);
+  assert.equal(sheet.name, 'Renamed');
+  const copy = await book.copySheet('Renamed', 'Copy');
+  assert.equal(copy.name, 'Copy');
+  const other = await book.addSheet('Other', {index: 1});
+  assert.deepEqual(f.started('workbook.addSheet')[0].args[2], [id, 'Other', {index: 1}]);
+  await book.removeSheet('Other');
+  assert.equal(String(other), 'Sheet { name: Other, removed }');
+  assert.equal(String(copy), 'Sheet { name: Copy }');
+  const sheetId = f.started('sheet.properties')[0].args[2][0];
+  await sheet.set('A1', new Date(0));
+  assert.deepEqual(f.started('sheet.set')[0].args[2], [sheetId, 'A1', {$d: 0}]);
+  const rows = await sheet.read({range: 'A1:B2'});
+  assert(rows[1][1] instanceof Date);
+  const seen = [];
+  assert.equal((await book.saveAsync('b.xlsx', {onProgress: value => seen.push(value.percent)})).path, 'b.xlsx');
+  assert.deepEqual(seen, [50]);
+  assert.deepEqual(f.started('workbook.save')[0].args[2], [id, 'b.xlsx', {}]);
+  assert.deepEqual(await book.properties(), {format: 'xlsx', mode: 'edit', isClosed: false});
+  await invalid(book.renameSheet('x'), 'Workbook.renameSheet needs at least 2 argument(s), got 1');
+  await invalid(sheet.cellAsync(), 'Sheet.cellAsync needs at least 1 argument(s), got 0');
+  const closing = book.close();
+  assert.equal(book.isClosed, true);
+  assert.equal(book.closeAsync(), closing);
+  assert.equal(await closing, undefined);
+  assert.deepEqual(f.started('workbook.close').map(x => x.args[2]), [[id]]);
+  assert.equal(String(book), 'Workbook { format: xlsx, mode: edit, closed }');
+  const before = f.calls.length;
+  await assert.rejects(book.infoAsync(), error => error instanceof f.xlsx.XlsxError && error.code === 'SESSION_CLOSED' && error.message === 'the workbook is closed');
+  await assert.rejects(sheet.read(), {code: 'SESSION_CLOSED', message: 'the workbook is closed'});
+  assert.equal(f.calls.filter((x, i) => i >= before && x.method === 'start').length, 0);
+});
+
+test('the calls on one workbook and its sheets reach the host in the script order; other calls do not wait', async () => {
+  const f = fixture({start: ({name}) => { if (name === 'sheet.set') return false; }});
+  const book = await f.xlsx.create();
+  const sheet = await book.addSheet('S');
+  const setting = sheet.set('A1', 1), reading = sheet.cell('A1'), naming = book.sheetNames();
+  assert.equal(await f.xlsx.isAvailable(), true, 'a module call does not wait for the workbook');
+  await until(() => f.started('sheet.set').length === 1, 'set');
+  await tick();
+  assert.equal(f.started('sheet.cell').length, 0, 'the next call waits for the previous one');
+  assert.equal(f.started('workbook.sheetNames').length, 0, 'the workbook shares the order of its sheets');
+  const set = f.started('sheet.set')[0];
+  f.send(set.args[0], set.id, 'resolve', null);
+  assert.equal(await setting, null); assert.equal(await reading, 'v'); assert.equal(await naming, null);
+  assert.deepEqual(f.starts().slice(-3), ['sheet.set', 'sheet.cell', 'workbook.sheetNames']);
+  // A call cancelled in the queue never starts, and the calls after it still wait for the one running.
+  const blocking = sheet.set('A2', 2), queued = sheet.cell('A2'), after = sheet.cell('A3');
+  await until(() => f.started('sheet.set').length === 2, 'second set');
+  assert.equal(queued.cancel(), true);
+  await assert.rejects(queued, {code: 'CANCELLED'});
+  await tick();
+  assert.equal(f.started('sheet.cell').length, 1);
+  const second = f.started('sheet.set')[1];
+  f.send(second.args[0], second.id, 'resolve', null);
+  await blocking; assert.equal(await after, 'v');
+  assert.deepEqual(f.started('sheet.cell').map(x => x.args[2][1]), ['A1', 'A3']);
+});
+
+test('eachRow(callback, options?) hands over row chunks with Dates and answers the rows delivered; false and throws stop the host', async () => {
+  const chunks = (reply, count) => {
+    for (let i = 0; i < count; i++) reply('rows', {rows: [[i * 2 + 1, {$d: 0}], [i * 2 + 2, null]], startRow: i * 2 + 1});
+    reply('resolve', null);
+  };
+  const f = fixture({start: ({name, reply}) => { if (name === 'sheet.eachRow') { chunks(reply, 5); return true; } }});
+  const book = await f.xlsx.open('a.xlsx'), sheet = await book.sheet(1);
+  const seen = [];
+  const count = await sheet.eachRow((rows, startRow) => { seen.push(startRow + ':' + rows.length + ':' + (rows[0][1] instanceof Date)); }, {header: false});
+  assert.equal(count, 10);
+  assert.deepEqual(seen, ['1:2:true', '3:2:true', '5:2:true', '7:2:true', '9:2:true']);
+  assert.deepEqual(f.started('sheet.eachRow')[0].args[2].slice(1), [{header: false}]);
+  // Only false stops, and the rows of the stopping chunk count.
+  assert.equal(await sheet.eachRowAsync((rows, startRow) => startRow === 3 ? false : 0), 4);
+  await until(() => f.cancels().includes(f.started('sheet.eachRow')[1].id), 'stop cancels the reader');
+  // An answered Promise is awaited before the next chunk.
+  const order = [];
+  assert.equal(await sheet.eachRow(async (rows, startRow) => { order.push('in ' + startRow); await tick(); order.push('out ' + startRow); }), 10);
+  assert.deepEqual(order.slice(0, 4), ['in 1', 'out 1', 'in 3', 'out 3']);
+  await assert.rejects(sheet.eachRow(rows => { if (rows[0][0] === 5) throw new Error('callback broke'); }), {message: 'callback broke'});
+  await until(() => f.cancels().includes(f.started('sheet.eachRow')[3].id), 'a throw cancels the reader');
+  await invalid(sheet.eachRow(() => {}, {}, 1), 'Sheet.eachRow takes at most 2 argument(s), got 3');
+  await invalid(sheet.eachRowAsync(() => {}, 1, 2), 'Sheet.eachRowAsync takes at most 2 argument(s), got 3');
+  const g = fixture({start: ({name, reply}) => { if (name === 'sheet.eachRow') { reply('rows', {rows: [[1]], startRow: 1}); reply('reject', {code: 'IO_ERROR', message: 'read failed'}); return true; } }});
+  const failing = await (await g.xlsx.open('a.xlsx')).sheet(1);
+  const delivered = [];
+  await assert.rejects(failing.eachRow(rows => delivered.push(rows.length)), {name: 'XlsxError', code: 'IO_ERROR'});
+  assert.deepEqual(delivered, [1], 'the chunks before the failure were delivered');
+});
+
+test('a slow eachRow callback pauses the poll of its reader with two chunks waiting, and resumes as they drain', async () => {
+  const polls = [];
+  const f = fixture({poll: args => polls.push(args[1].slice()), start: ({name, reply}) => {
+    if (name !== 'sheet.eachRow') return;
+    for (let i = 0; i < 6; i++) reply('rows', {rows: [[i], [i]], startRow: i * 2 + 1});
+    reply('resolve', null); return true;
+  }});
+  const sheet = await (await f.xlsx.open('a.xlsx')).sheet(1);
+  const answers = [];
+  const counting = sheet.eachRow(() => new Promise(resolve => answers.push(resolve)));
+  await until(() => answers.length === 1, 'first chunk');
+  const id = () => f.started('sheet.eachRow')[0].id;
+  // Nothing else is pending, so a paused reader leaves the client unpolled.
+  let last = -1;
+  await until(() => { const stable = polls.length > 0 && polls.length === last; last = polls.length; return stable; }, 'pause');
+  const paused = polls.length;
+  await tick(); await tick();
+  assert.equal(polls.length, paused, 'no poll while the reader is paused');
+  assert(f.clients.get(f.started('sheet.eachRow')[0].args[0]).some(x => x.id === id()), 'its events wait on the host');
+  for (let n = 1; n <= 6; n++) { answers[n - 1](); await until(() => answers.length === Math.min(n + 1, 6) || n === 6, 'chunk ' + (n + 1)); }
+  assert.equal(await counting, 12);
+});
+
+test('eachRow(options?) is a lazy async iterator of {rows, startRow}; break and cancel() stop the reader', async () => {
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name !== 'sheet.eachRow') return;
+    if (input[1]?.fail) { reply('rows', {rows: [[1]], startRow: 1}); reply('reject', {code: 'IO_ERROR', message: 'read failed'}); return true; }
+    for (let i = 0; i < 4; i++) reply('rows', {rows: [[i, {$d: 1000}]], startRow: i + 1});
+    reply('resolve', null); return true;
+  }});
+  const sheet = await (await f.xlsx.open('a.xlsx')).sheet('S');
+  const iterator = sheet.eachRow({header: false});
+  assert.equal(typeof iterator[Symbol.asyncIterator], 'function');
+  assert.equal(Object.getOwnPropertyDescriptor(iterator, 'cancel').enumerable, false);
+  await tick();
+  assert.equal(f.started('sheet.eachRow').length, 0, 'nothing starts before the first next()');
+  const seen = [];
+  for await (const chunk of iterator) seen.push(chunk.startRow + ':' + chunk.rows.length + ':' + (chunk.rows[0][1] instanceof Date));
+  assert.deepEqual(seen, ['1:1:true', '2:1:true', '3:1:true', '4:1:true']);
+  assert.deepEqual(f.started('sheet.eachRow')[0].args[2].slice(1), [{header: false}]);
+  assert.deepEqual(await iterator.next(), {value: undefined, done: true});
+  for await (const chunk of sheet.eachRowAsync()) if (chunk.startRow === 2) break;
+  await until(() => f.cancels().includes(f.started('sheet.eachRow')[1].id), 'break cancels the reader');
+  const cancelled = sheet.eachRow();
+  assert.equal((await cancelled.next()).value.startRow, 1);
+  assert.equal(cancelled.cancel(), true);
+  assert.equal(cancelled.cancel(), false);
+  assert.deepEqual(await cancelled.next(), {value: undefined, done: true});
+  await until(() => f.cancels().includes(f.started('sheet.eachRow')[2].id), 'cancel() cancels the reader');
+  const failing = sheet.eachRow({fail: true});
+  assert.equal((await failing.next()).value.startRow, 1);
+  await assert.rejects(failing.next(), {name: 'XlsxError', code: 'IO_ERROR', message: 'read failed'});
+  assert.deepEqual(await failing.next(), {value: undefined, done: true});
+  await invalid(sheet.eachRow({}, 1).next(), 'Sheet.eachRow takes at most 1 argument(s), got 2');
+});
+
+test('createWriter answers a Writer: addRow rows leave by 1000 in order, other calls send them first, close reports progress', async () => {
+  const f = fixture();
+  const writer = await f.xlsx.createWriter('out.xlsx', {format: 'xlsx'});
+  const id = f.started('createWriter')[0].id;
+  assert(Object.isFrozen(writer));
+  assert.deepEqual(Object.keys(writer), WRITER_MEMBERS);
+  assert.equal(writer.format, 'xlsx');
+  assert.equal(await writer.addSheet('S', {header: ['n', 'when']}), null);
+  const answers = [];
+  for (let i = 0; i < 2500; i++) answers.push(writer.addRow(i === 1500 ? {n: i, when: new Date(0)} : [i, 'x' + i]));
+  assert.equal(writer.rowCount, 2500);
+  assert.equal(f.started('writer.addRow').length, 0, 'plain rows wait here');
+  assert.deepEqual(await Promise.all(answers.slice(0, 3)), [null, null, null]);
+  await writer.addRows([[1, 2], [3, 4]]);
+  await writer.addRowAsync([5], {style: {bold: true}});
+  assert.deepEqual(f.started('writer.addRows').map(x => x.args[2][1].length), [1000, 1000, 500, 2]);
+  assert.deepEqual(f.started('writer.addRows')[0].args[2][1][0], [0, 'x0']);
+  assert.deepEqual(f.started('writer.addRows')[1].args[2][1][500], {n: 1500, when: {$d: 0}});
+  assert.deepEqual(f.started('writer.addRow')[0].args[2], [id, [5], {style: {bold: true}}]);
+  await invalid(writer.addRow([NaN]), "'0' holds NaN, which JSON cannot carry");
+  assert.deepEqual(f.starts().filter(x => x.startsWith('writer.')), ['writer.addSheet', 'writer.addRows', 'writer.addRows', 'writer.addRows', 'writer.addRows', 'writer.addRow']);
+  assert.equal(writer.rowCount, 2503);
+  assert.equal(String(writer), 'Writer { format: xlsx, rowCount: 2503 }');
+  writer.addRow(['last']);
+  const seen = [];
+  assert.deepEqual(await writer.close({onProgress: p => seen.push(p.percent + ':' + p.stage)}), {path: '/sdcard/out.xlsx', rows: 3, sizeBytes: 9});
+  assert.deepEqual(seen, ['100:close']);
+  assert.deepEqual(f.starts().slice(-2), ['writer.addRows', 'writer.close'], 'close sends the waiting rows first');
+  assert.deepEqual(f.started('writer.close')[0].args[2], [id, {}]);
+  await assert.rejects(writer.closeAsync(), {code: 'SESSION_CLOSED', message: 'the writer is closed'});
+  await assert.rejects(writer.addRow([1]), {code: 'SESSION_CLOSED'});
+  assert.equal(await writer.abort(), null);
+  assert.equal(f.started('writer.abort').length, 0, 'abort after close does nothing');
+  await invalid(writer.addRows(), 'Writer.addRows needs at least 1 argument(s), got 0');
+  await invalid(writer.close(1, 2), 'Writer.close takes at most 1 argument(s), got 2');
+});
+
+test('rows that fail to leave stay counted; a close whose rows fail aborts the writer; abort discards the waiting rows', async () => {
+  let failing = true;
+  const f = fixture({start: ({name, reply}) => { if (name === 'writer.addRows' && failing) { reply('reject', {code: 'IO_ERROR', message: 'disk full'}); return true; } }});
+  const writer = await f.xlsx.createWriter('o.csv');
+  for (let i = 0; i < 999; i++) writer.addRow([i]);
+  await assert.rejects(writer.addRow([999]), {code: 'IO_ERROR', message: 'disk full'});
+  assert.equal(writer.rowCount, 1000, 'the rows are back in the buffer');
+  await assert.rejects(writer.close(), {code: 'IO_ERROR'});
+  await until(() => f.started('writer.abort').length === 1, 'abort');
+  assert.equal(f.started('writer.close').length, 0);
+  failing = false;
+  const other = await f.xlsx.createWriterAsync('p.csv');
+  other.addRow([1]); other.addRow([2]);
+  assert.equal(await other.abortAsync(), null);
+  assert.equal(other.rowCount, 0);
+  assert.equal(await other.abort(), null);
+  assert.equal(f.started('writer.abort').length, 2);
+  assert.equal(f.started('writer.addRows').length, 2, 'the aborted rows never left');
+});
+
+test('view answers a SheetViewSession: buffered select events, update / select / state / close, the close event ends it', async () => {
+  const thrown = [];
+  const f = fixture({start: ({name, id, reply}) => {
+    if (name !== 'view') return;
+    // The viewer may report a selection before the view operation answers.
+    reply('event', {type: 'select', sheet: 'S', row: 1, col: 1, values: ['a', {$d: 0}]});
+    reply('resolve', {id, type: 'SheetViewSession'});
+    return true;
+  }}, collecting(thrown));
+  const session = await f.xlsx.view([['a', new Date(0)]], {title: 'T'});
+  const view = f.started('view')[0];
+  assert(Object.isFrozen(session));
+  assert.deepEqual(Object.keys(session), SESSION_MEMBERS);
+  assert.deepEqual(view.args[2], [[['a', {$d: 0}]], {title: 'T'}]);
+  assert.equal(session.isClosed, false); assert.equal(session.reason, null);
+  assert.equal(String(session), 'SheetViewSession { open }');
+  const selections = [];
+  assert.equal(session.on('select', function (event) { selections.push([this === session, event.row, event.values[1] instanceof Date]); }), session);
+  await tick();
+  assert.deepEqual(selections, [[true, 1, true]], 'the early select event waited for a listener');
+  for (let row = 1; row <= 40; row++) f.send(view.args[0], view.id, 'event', {type: 'select', sheet: 'S', row, col: 1, values: [row]});
+  await until(() => selections.length === 41, 'select events');
+  session.removeAllListeners('select');
+  assert.equal(session.listenerCount('select'), 0);
+  for (let row = 1; row <= 40; row++) f.send(view.args[0], view.id, 'event', {type: 'select', sheet: 'S', row, col: 1, values: [row]});
+  await until(() => f.clients.get(view.args[0]).length === 0, 'unheard select events');
+  await tick();
+  const late = [];
+  session.once('select', event => late.push(event.row));
+  session.on('select', event => { late.push(-event.row); if (event.row === 9) throw new Error('listener broke'); });
+  await tick();
+  assert.equal(late.filter(x => x > 0).length, 1, 'once');
+  assert.equal(late.filter(x => x < 0).length, 32, 'the second listener got the 32 buffered events (rows 9 to 40)');
+  assert.deepEqual(thrown, ['listener broke']);
+  assert.throws(() => session.on('select', 1), {name: 'TypeError', message: 'SheetViewSession listener must be a function, got 1 (number)'});
+  assert.equal(await session.update('b.xlsx'), session);
+  assert.deepEqual(f.started('view.update')[0].args[2], [view.id, 'b.xlsx']);
+  assert.equal(await session.select(3), session);
+  assert.deepEqual(await session.state(), {sheet: 'S', row: 2, col: 1, rows: 3, cols: 2, token: 't', visible: true});
+  await invalid(session.select(), 'SheetViewSession.select needs at least 1 argument(s), got 0');
+  const closes = [];
+  session.on('close', event => closes.push(event));
+  assert.equal(await session.close({finish: true}), session);
+  assert.deepEqual(f.started('view.close')[0].args[2], [view.id, {finish: true}]);
+  await until(() => closes.length === 1, 'close event');
+  assert.deepEqual(closes, [{reason: 'finished'}]);
+  assert.equal(session.isClosed, true); assert.equal(session.reason, 'finished');
+  assert.equal(String(session), 'SheetViewSession { closed }');
+  await assert.rejects(session.update([[1]]), {code: 'SESSION_CLOSED', message: 'the viewer session is closed'});
+  await assert.rejects(session.state(), {code: 'SESSION_CLOSED'});
+  assert.equal(await session.close(), session);
+  assert.equal(f.started('view.close').length, 1, 'closing a closed session does nothing');
+});
+
+test('close() without finish leaves the viewer to the user: no close event, the session detaches', async () => {
+  const f = fixture();
+  const session = await f.xlsx.viewAsync('a.xlsx');
+  const view = f.started('view')[0], closes = [];
+  session.on('close', event => closes.push(event));
+  assert.equal(await session.close(), session);
+  assert.equal(session.isClosed, true); assert.equal(session.reason, null);
+  await until(() => f.cancels().includes(view.id), 'the view operation ends');
+  f.send(view.args[0], view.id, 'event', {type: 'select', sheet: 'S', row: 1, col: 1, values: []});
+  await tick();
+  assert.deepEqual(closes, []);
+  await assert.rejects(session.select(1), {code: 'SESSION_CLOSED'});
+});
+
+test('an undrained viewer ends with reason overflow; a failed poll ends viewers with error and closes the objects of the old client', async () => {
+  let broken = false;
+  const f = fixture({poll: () => { if (broken) { broken = false; throw Object.assign(new Error('binder died'), {code: 'ERR_AUTOJS6_XLSX_INTERNAL'}); } },
+    start: ({name}) => { if (name === 'recalc') return false; }});
+  const overflowing = await f.xlsx.view('a.xlsx');
+  const reasons = [];
+  overflowing.on('close', event => reasons.push(event.reason));
+  const view = f.started('view')[0];
+  f.send(view.args[0], view.id, 'event', {type: 'close', reason: 'overflow'});
+  await until(() => reasons.length === 1, 'overflow');
+  assert.deepEqual(reasons, ['overflow']); assert.equal(overflowing.reason, 'overflow');
+  const book = await f.xlsx.open('a.xlsx'), sheet = await book.sheet(1), writer = await f.xlsx.createWriter('o.xlsx');
+  const session = await f.xlsx.view('b.xlsx');
+  session.on('close', event => reasons.push(event.reason));
+  const waiting = f.xlsx.recalc('a.xlsx');
+  await until(() => f.started('recalc').length === 1, 'start');
+  broken = true;
+  await assert.rejects(waiting, {name: 'XlsxError', code: 'INTERNAL', message: 'binder died'});
+  await until(() => reasons.length === 2, 'error close');
+  assert.deepEqual(reasons, ['overflow', 'error']);
+  assert.equal(book.isClosed, true, 'workbooks of the old client read closed');
+  await assert.rejects(sheet.cell('A1'), {code: 'SESSION_CLOSED'});
+  await assert.rejects(writer.addRows([[1]]), {code: 'SESSION_CLOSED'});
+  await until(() => f.clients.size === 0, 'old client closed');
+  assert.equal(await f.xlsx.isAvailable(), true);
+  assert.equal(f.calls.filter(x => x.method === 'open').length, 2);
+});
+
+test('an open viewer keeps the script alive until its close event; an open workbook or an abandoned row iterator does not', () => {
+  const host = `
+    let next = 0, queued = [];
+    const push = (id, type, value) => queued.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
+    const call = async (module, method, args) => {
+      if (method === 'open') return {id: 'client'};
+      if (method === 'start') {
+        const id = 'op-' + ++next, name = args[1];
+        if (name === 'view') { push(id, 'resolve', {id, type: 'SheetViewSession'}); setTimeout(() => push(id, 'event', {type: 'close', reason: 'closed'}), 400).unref(); }
+        else if (name === 'open') push(id, 'resolve', {id, type: 'Workbook', format: 'xlsx', mode: 'edit'});
+        else if (name === 'workbook.sheet') push(id, 'resolve', {id: 'sheet', type: 'Sheet', name: 'S', workbook: args[2][0]});
+        else if (name === 'sheet.eachRow') for (let i = 1; i <= 5; i++) push(id, 'rows', {rows: [[i]], startRow: i});
+        return {id};
+      }
+      if (method === 'poll') { const found = queued.filter(x => args[1].includes(x.id)); queued = queued.filter(x => !found.includes(x)); return found; }
+      return true;
+    };
+    const xlsx = factory(call);`;
+  const directory = path.resolve(root, 'build/xlsx-tests'); fs.mkdirSync(directory, {recursive: true});
+  const run = (name, body) => {
+    const file = path.join(directory, name + '.js');
+    fs.writeFileSync(file, facade + ';const factory = __autojs6_create_xlsx;' + host + body);
+    return spawnSync(process.execPath, [file], {timeout: 5000, encoding: 'utf8'});
+  };
+  const idle = run('workbook', `xlsx.open('a.xlsx').then(book => console.log('open ' + book.format));`);
+  assert.equal(idle.error, undefined, 'an open workbook kept the script alive'); assert.equal(idle.status, 0, idle.stderr); assert.equal(idle.stdout.trim(), 'open xlsx');
+  const reading = run('iterator', `xlsx.open('a.xlsx').then(book => book.sheet('S')).then(sheet => sheet.eachRow().next()).then(chunk => console.log('first ' + chunk.value.startRow));`);
+  assert.equal(reading.error, undefined, 'an abandoned iterator kept the script alive'); assert.equal(reading.status, 0, reading.stderr); assert.equal(reading.stdout.trim(), 'first 1');
+  const viewing = run('viewer', `xlsx.view('a.xlsx').then(session => { console.log('viewing'); session.on('close', event => console.log('closed ' + event.reason)); });`);
+  assert.equal(viewing.status, 0, viewing.stderr); assert.equal(viewing.stdout.trim(), 'viewing' + NL + 'closed closed');
+});
+
+test('xlsx is wired into the Node tables, Workers, the capability catalog and the types', () => {
+  assert(source.includes('xlsx:Object.keys(__autojs6_create_xlsx(()=>{})),'));
+  assert(source.includes('if(createXlsx && methods.xlsx) modules.set("xlsx",createXlsx(bridgeCall));'));
+  assert(source.includes('const createsXlsx=message.module==="xlsx" && message.method==="open";'));
+  assert(source.includes('for(const id of xlsxClients)closeXlsx(id);xlsxClients.clear();'));
+  assert(source.includes('__autojs6_create_pdf.toString() + ", " + __autojs6_create_xlsx.toString() + ");";'));
+  assert.equal(source.split('      xlsx: __autojs6_limited_xlsx(),').length - 1, 2);
+  assert(source.includes('    xlsx: function() { return __autojs6_limited_xlsx(); },'));
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, 'app/src/main/assets/nodejs/node-capability-catalog.json'), 'utf8'));
+  assert(catalog.bridge.modules.some(x => x.id === 'xlsx'));
+  const operations = catalog.bridge.operations.filter(x => x.module === 'xlsx');
+  assert.deepEqual(operations.map(x => x.method).sort(), ['cancel', 'close', 'open', 'poll', 'start']);
+  assert.deepEqual(operations.find(x => x.method === 'start').requiredCapabilities, ['files']);
+  for (const method of ['open', 'poll', 'cancel', 'close']) assert.deepEqual(operations.find(x => x.method === method).requiredCapabilities, []);
+  const types = fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node/xlsx.d.ts'), 'utf8');
+  for (const member of EXPORTS.filter(name => name !== 'XlsxError')) assert(types.includes(' ' + member + '('), 'xlsx.' + member);
+  assert(types.includes('XlsxError: XlsxErrorConstructor;'));
+  for (const [kind, members] of [['Workbook', WORKBOOK_MEMBERS], ['Sheet', SHEET_MEMBERS], ['Writer', WRITER_MEMBERS], ['SheetViewSession', SESSION_MEMBERS]]) {
+    for (const member of members) assert(types.includes(' ' + member + '(') || types.includes(' ' + member + ':'), kind + '.' + member);
+  }
+  for (const file of ['index.d.ts', 'autojs_global.d.ts', 'rhino_compat.d.ts']) {
+    assert(fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node', file), 'utf8').includes('xlsx'), file);
+  }
+});
+
+// The tables above against the host sources when an AutoJs6 checkout sits next to this repository (AUTOJS6_HOST_ROOT
+// names another place); CI has none and skips.
+const hostRoot = process.env.AUTOJS6_HOST_ROOT || path.resolve(root, '../AutoJs6');
+const bridgeFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/engine/RuntimeXlsxBridge.kt');
+const handlesFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/runtime/api/xlsx/XlsxHandles.kt');
+const capabilitiesFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/core/plugin/xlsx/XlsxScriptCapabilities.kt');
+test('the method tables and the capability rule match the host sources', {skip: !fs.existsSync(bridgeFile) && 'no AutoJs6 checkout'}, () => {
+  const table = (text, after) => {
+    const start = text.indexOf(after), open = text.indexOf('linkedMapOf(', start), close = text.indexOf(')', open);
+    assert(start >= 0 && open > start, after);
+    return [...text.slice(open, close).matchAll(/"(\w+)" to (\d+)\.\.(\d+)/g)].map(m => [m[1], Number(m[2]), Number(m[3])]);
+  };
+  const list = (text, name) => {
+    const start = text.indexOf('val ' + name), open = text.indexOf('listOf(', start), close = text.indexOf(')', open);
+    assert(start >= 0 && open > start, name);
+    return text.slice(open + 7, close).split(',').map(x => x.trim()).filter(Boolean).map(x => JSON.parse(x));
+  };
+  const bridge = fs.readFileSync(bridgeFile, 'utf8'), handles = fs.readFileSync(handlesFile, 'utf8'), capabilities = fs.readFileSync(capabilitiesFile, 'utf8');
+  assert.deepEqual(table(bridge, 'val MODULE_METHODS'), MODULE);
+  const workbook = table(handles, 'class XlsxWorkbookHandle');
+  assert.deepEqual(workbook.filter(([name]) => name !== 'close'), WORKBOOK);
+  assert.deepEqual(workbook.find(([name]) => name === 'close'), ['close', 0, 0]);
+  const sheet = table(handles, 'class XlsxSheetHandle');
+  assert.deepEqual(sheet.filter(([name]) => name !== 'info' && name !== 'eachRow'), SHEET);
+  assert.deepEqual(sheet.find(([name]) => name === 'eachRow'), ['eachRow', 1, 2]);
+  assert.deepEqual(table(handles, 'class XlsxWriterHandle'), WRITER);
+  assert.deepEqual(table(handles, 'class XlsxViewHandle'), VIEW);
+  assert.deepEqual(list(capabilities, 'MODULE_WRITE_METHODS'), MODULE_WRITES);
+  assert.deepEqual(list(capabilities, 'WORKBOOK_WRITE_METHODS'), ['Workbook.save']);
+  assert(capabilities.includes('const val WRITER_OBJECT = "Writer"'));
+  const baseline = path.join(hostRoot, 'tools/api-coverage/pending-baseline.json');
+  if (fs.existsSync(baseline)) {
+    const pending = JSON.parse(fs.readFileSync(baseline, 'utf8')).pending;
+    for (const column of Object.keys(pending)) for (const name of pending[column].filter(x => String(x).startsWith('xlsx.'))) {
+      assert(EXPORTS.includes(name.slice(5)), column + ' ' + name);
+    }
+  }
+});

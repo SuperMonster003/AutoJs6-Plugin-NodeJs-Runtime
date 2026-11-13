@@ -8,9 +8,9 @@ const preload = part('  function __autojs6_worker_preload(', '  function __autoj
 const facade = part('  // Shared PDF facade', '  // End shared PDF facade.');
 const methods = new Function(facade + ';return Object.keys(__autojs6_create_pdf(() => {}));')();
 const createWorker = new Function('return (' + constructor + ')')();
-// Every factory parameter of the preload after createHostModules stays undefined except createPdf.
+// Every factory parameter of the preload after createHostModules stays undefined except createPdf (later ones are omitted).
 const parameters = preload.slice(preload.indexOf('(') + 1, preload.indexOf(')')).split(',').map(x => x.trim());
-assert.equal(parameters.at(-1), 'createPdf');
+assert(parameters.includes('createPdf'));
 const fillers = parameters.indexOf('createPdf') - parameters.indexOf('createHostModules') - 1;
 assert(fillers > 0);
 const directory = path.resolve(__dirname, '../../../build/worker-pdf-tests'); fs.mkdirSync(directory, {recursive: true});

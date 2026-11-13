@@ -123,6 +123,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `camera` | open, start, poll, cancel, close, frame, recycle (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图); recycle 只凭 camera 能力回收本模块的帧与照片 (Q33 (a)) |
 | `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频" |
 | `pdf` | open, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, document.* 与 view.*) | 需 3-Paper PDF 1.0.0 或以上与宿主 6.8.1; 插件缺失时 PdfError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "PDF" |
+| `xlsx` | open, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, workbook.*, sheet.*, writer.* 与 view.*) | 需 3-Tally Sheet 1.0.0 或以上与宿主 6.8.1; 插件缺失时 XlsxError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "XLSX" |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
 
 截屏需声明 `screen_capture` 与 `image`。`await images.requestScreenCapture()` 打开宿主既有 Android 授权流程, 授权后才启动 mediaProjection 前台服务; `captureScreen` / `media_projection.nextImage` 返回宿主图片句柄。`saveImage(handle, path, {format, quality})` 保存 PNG/JPEG/WebP, 默认 PNG, quality 为 0..100。`images.stopScreenCapture()` / capturer.stop、系统撤销和脚本结束释放会话; 未授权捕获返回 `permission-denied`。图片延续每次执行默认 32 个活跃句柄的既有限制, recycle 或执行结束释放。M14.1 未授权回归与真实授权链均已验收: 2026-09-10 Sony XQ-DQ72 返回 1096x2560 截图, PNG 尺寸与设备分辨率一致, 裁剪模板回读匹配到 (468,1220), 偏差 0 px。
@@ -272,6 +273,23 @@ await console.hide();
 - 错误: 调用结果的失败为 PdfError (`code`, `message` 不可枚举, toString 为 `PdfError [CODE]: message`), 请求本身被拒时宿主错误码 `ERR_AUTOJS6_PDF_<code>` 去掉前缀后作为 code. 轮询失败时等待中的调用以该错误 reject, 打开的查看器以 `reason` `error` 结束, 下一次调用打开新客户端; Worker 退出关闭它打开的客户端.
 
 回归: `node --test tools/nodejs/api/test-pdf.js tools/nodejs/api/test-worker-pdf.js`.
+
+## XLSX (2026-11-13, 3-Tally Sheet P1.4)
+
+`xlsx` / `autojs6:xlsx` (3-Tally Sheet 看板 Q24 (a)), 以及 `$autojs.xlsx` 与 `autojs6:compat` 的同名成员, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.xlsx` 共用同一门面. 宿主桥模块 `xlsx`, 每次执行一个客户端 (open / start / poll / cancel / close), start 的操作名即 Rhino 的方法名 (`read`, `workbook.save`, `sheet.eachRow`, `writer.addRows`, `view.select` 等).
+
+- 成员: 与 Rhino `xlsx` 的 42 个导出相同: isAvailable, info, sheetNames, read, readAll, write, writeAll, append, convert, toCsv, merge, split, dedupe, recalc, encrypt, decrypt, sniff, open, create, createWriter, view, 除 isAvailable 外各带 xxxAsync, 以及 XlsxError. 同步名与 xxxAsync 是同一个返回 Promise 的调用, 两者都接受选项中的 `onProgress` (D108); 参数个数, 参数, 选项与错误码同 Rhino, 个数不符时以 INVALID_ARGUMENT reject, 不同步抛出.
+- 值: 参数须为 JSON 值, Date 以 `{$d: epochMillis}` 发给宿主, 结果里的 `{$d}` 还原为 Date (D31); NaN 与 Infinity 为 INVALID_ARGUMENT.
+- 能力 (按调用声明, 与宿主 XlsxScriptCapabilities.requiredFor 同表): 全部调用需 `files` (含 isAvailable); write, writeAll, append, convert, toCsv, merge, split, dedupe, recalc, encrypt, decrypt, createWriter, Workbook.save 与 Writer 的全部方法另需 `files.write`; view 与查看器会话需 `files` 与 `ui`. 编辑 Sheet 只改打开的工作簿, save 之前只需 `files`. 缺能力时宿主报 `ERR_AUTOJS6_CAPABILITY_NOT_DECLARED`, 门面保留 capability / missingCapabilities.
+- 取消与进度: 每个返回的 Promise 带不可枚举的 `cancel()`, 调用进行中返回 true, 该调用以 CANCELLED reject, 宿主取消任务. `options.onProgress` 留在本线程, 只有报告进度的方法 (写文件的模块方法, sniff, Workbook.save, Writer.close) 调用它, 收到 `{opId, percent, stage, current, total}`; 它抛出 (或返回的 Promise reject) 时取消任务, 调用以该错误 reject. Writer.close 的 `close({onProgress})` 需要含 Q40 (a) 的宿主 (2dcfe33025).
+- 顺序 (D105): 同一工作簿 (含其工作表), 同一 Writer, 同一查看器会话上的调用按脚本发起的顺序到达宿主, 前一个结束后才开始下一个; 流式的 eachRow 开始后即放行后续调用 (回调里可以读同一工作表); 在队列中被取消的调用只放行它自己.
+- 工作簿与工作表: open / create 返回冻结的 Workbook (`format`, `mode`, `isClosed`, Rhino 的 12 个方法及其 Async, properties, close / closeAsync); sheet / addSheet / copySheet 返回冻结的 Sheet (`name`, Rhino 的 28 个方法, eachRow 及其 Async, properties). `name` 随 renameSheet 更新, 实时的行列数与维度由 `properties()` 读取 (D109); 被 removeSheet 删除的工作表 toString 标注 removed, 之后的调用为 SHEET_NOT_FOUND. close 幂等且总是 resolve, 排在之前的调用之后, 之后的调用为 SESSION_CLOSED; 执行结束时宿主关闭脚本未关的工作簿. 打开的工作簿不阻止执行结束.
+- 逐行读取 (D107): `sheet.eachRow(callback, options?)` 返回已交付的行数, 回调收到 `(rows, startRow)`, 返回 `false` 时停止 (该块的行计入), 返回 Promise 时等它完成; `sheet.eachRow(options?)` 返回 `{rows, startRow}` 块的异步迭代器, 第一次 `next()` 时才开始读, `for await` 的 break 或 `cancel()` 停止读取. 处理方落后两块时门面暂停轮询, 宿主的读取随之等待 (RuntimeXlsxBridge.EACH_ROW_PENDING_CHUNKS); 被遗弃的迭代器不阻止执行结束.
+- 流式写入 (D106): createWriter 返回冻结的 Writer (`format`, `rowCount`, addSheet, addRow, addRows, close, abort 及其 Async). 不带选项的 addRow 先在本线程缓存, 每 1000 行作为一次 addRows 发出 (与宿主 Writer 的缓冲相同), 其他调用先发出缓存的行; `rowCount` 为已发出或在途的行加缓存的行, 发送失败的行退回缓存. close 发出余下的行后结束文件, 这些行写入失败时与宿主一样中止 Writer; abort 幂等. 执行结束时宿主丢弃未完成的文件.
+- 查看器: view 返回冻结的 SheetViewSession (`isClosed`, `reason`, on / addListener, once, off / removeListener, removeAllListeners, listenerCount, update, select, state, close). 事件 `select` 为 `{sheet, row, col, values}`, `close` 为 `{reason}`; 没有监听器时每个事件名最多缓存 32 条, 添加监听器后回放. update 与 select 解析为会话本身, state 返回 `{sheet, row, col, rows, cols, token}`. `close()` 把查看器留给用户, `close({finish: true})` 结束它, 随后收到 reason 为 `finished` 的 close 事件; 其他 reason 为 `closed`, `replaced`, `timeout`, `overflow` (脚本不取的事件积压) 与 `error` (桥接失败). 查看器打开期间脚本保持运行.
+- 错误: 调用结果的失败为 XlsxError (`code`, `message` 不可枚举, toString 为 `XlsxError [CODE]: message`), 请求本身被拒时宿主错误码 `ERR_AUTOJS6_XLSX_<code>` 去掉前缀后作为 code. 轮询失败时等待中的调用以该错误 reject, 打开的查看器以 `reason` `error` 结束, 已有的对象失效 (SESSION_CLOSED), 下一次调用打开新客户端; Worker 退出关闭它打开的客户端.
+
+回归: `node --test tools/nodejs/api/test-xlsx.js tools/nodejs/api/test-worker-xlsx.js` (宿主仓库在旁边或 `AUTOJS6_HOST_ROOT` 指向它时, 另与宿主的方法表与能力表比对).
 
 ## 五. 文件访问与工作区传输
 
