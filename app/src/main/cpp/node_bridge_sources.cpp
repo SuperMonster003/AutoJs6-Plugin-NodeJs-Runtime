@@ -25573,6 +25573,8 @@ std::string buildEmbeddedScriptExecutionSource(
   // `open` answers a PdfDocument the execution closes; `view` a PdfViewSession whose `page` / `close` events keep the
   // script alive while it is open (a backlog the script does not drain ends it with `reason` `overflow`). A function stays
   // here: `options.onProgress` receives the `progress` events, and a throw cancels the call, which rejects with it.
+  // `options.signal` (an AbortSignal, Q55 (B)) stays here too: its abort is the call's `cancel()`, a signal aborted
+  // already rejects at once, both with `CANCELLED` and the abort's reason as `cause`; there is no timeout option.
   function __autojs6_create_pdf(call) {
     let opening = null, generation = 0, pumping = false, wake = null;
     const records = new Map();
@@ -25626,12 +25628,25 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       return callback;
     }
-    // Rhino's PdfCalls.json for each argument; functions inside options (onProgress) stay here.
+    // The same rule for `options.signal`, which must look like an AbortSignal.
+    function signalOf(args) {
+      let signal = null;
+      for (const value of args) {
+        if (!plain(value) || value.signal === undefined || value.signal === null) continue;
+        const candidate = value.signal;
+        if (typeof candidate !== "object" || typeof candidate.aborted !== "boolean" || typeof candidate.addEventListener !== "function"
+          || typeof candidate.removeEventListener !== "function") throw invalid("'options.signal' must be an AbortSignal, got " + brief(candidate));
+        signal = candidate;
+      }
+      return signal;
+    }
+    // Rhino's PdfCalls.json for each argument; functions inside options (onProgress) and `signal` stay here.
     function payloadOf(args) {
       const list = [...args];
       while (list.length && list[list.length - 1] === undefined) list.pop();
       return list.map(value => {
         if (value === undefined || value === null) return null;
+        if (plain(value) && Object.prototype.hasOwnProperty.call(value, "signal")) { const {signal, ...rest} = value; value = rest; }
         let text;
         try { text = JSON.stringify(value); } catch (error) { throw invalid("argument must be JSON-compatible: " + (error?.message ?? error)); }
         if (text === undefined) throw invalid("argument must be JSON-compatible, got " + brief(value));
@@ -25655,7 +25670,8 @@ std::string buildEmbeddedScriptExecutionSource(
       return opening;
     }
     function forget(record) { if (records.get(record.key) === record) records.delete(record.key); record.fragments = []; }
-    function settle(record, error, value) { forget(record); record.settled = true; error ? record.reject(error) : record.resolve(value); }
+    function release(record) { const detach = record.release; record.release = null; detach?.(); }
+    function settle(record, error, value) { forget(record); record.settled = true; release(record); error ? record.reject(error) : record.resolve(value); }
     const abandon = record => { if (record.key !== null) raw("cancel", [record.client, record.key]).catch(() => {}); };
     function progress(record, value) {
       if (record.settled || !record.callback) return;
@@ -25688,7 +25704,7 @@ std::string buildEmbeddedScriptExecutionSource(
       if (record.operation !== "view") return settle(record, null, event.value);
       // The view operation stays polled for the viewer's events; those that came before its answer are replayed.
       const session = viewSession(record, event.value || {});
-      record.settled = true; record.resolve(session);
+      record.settled = true; release(record); record.resolve(session);
       const early = record.early || []; record.early = null;
       for (const value of early) viewerEvent(record, value);
     }
@@ -25726,6 +25742,14 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       guard?.();
       record.callback = onProgressOf(args);
+      // PdfViewSession.close answers no cancel() (Q54), so it leaves a signal alone.
+      const signal = record.operation.startsWith("view.") ? null : signalOf(args);
+      if (signal) {
+        if (signal.aborted) throw new PdfError("PDF operation cancelled", "CANCELLED", signal.reason);
+        const onAbort = () => record.stop(signal.reason);
+        signal.addEventListener("abort", onAbort, {once: true});
+        record.release = () => signal.removeEventListener("abort", onAbort);
+      }
       const payload = prefix.concat(payloadOf(args));
       const epoch = record.epoch = generation;
       record.client = await client();
@@ -25739,14 +25763,15 @@ std::string buildEmbeddedScriptExecutionSource(
       if (pumping) wake?.(); else setTimeout(pump, 0);
     }
     function invoke(operation, label, min, max, args, prefix = [], guard = null) {
-      const record = {operation, key: null, client: null, epoch: generation, fragments: [], settled: false, callback: null, view: null, early: null};
+      const record = {operation, key: null, client: null, epoch: generation, fragments: [], settled: false, callback: null, view: null, early: null, release: null};
       const promise = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
-      Object.defineProperty(promise, "cancel", {value: function cancel() {
+      record.stop = cause => {
         if (record.settled) return false;
-        settle(record, new PdfError("PDF operation cancelled", "CANCELLED"));
+        settle(record, new PdfError("PDF operation cancelled", "CANCELLED", cause));
         abandon(record);
         return true;
-      }});
+      };
+      Object.defineProperty(promise, "cancel", {value: function cancel() { return record.stop(undefined); }});
       begin(record, label, min, max, args, prefix, guard).catch(error => { if (!record.settled) settle(record, failure(error)); });
       return promise;
     }

@@ -43,9 +43,10 @@ test('CJS, ESM and nested Workers read and render through pdf and close their cl
     throw Error(method);
   });
   const body = "const available=await pdf.isAvailable(),info=await pdf.info('a.pdf'),seen=[];" +
-    "const text=await pdf.textAsync('a.pdf',{pages:'1-2',onProgress:p=>seen.push(p.percent)});" +
+    "const text=await pdf.textAsync('a.pdf',{pages:'1-2',signal:new AbortController().signal,onProgress:p=>seen.push(p.percent)});" +
+    "const aborted=await pdf.info('a.pdf',{signal:AbortSignal.abort('w')}).then(()=>'resolved',e=>e.code+' '+e.cause);" +
     "const shot=await pdf.render('a.pdf',1,{encoding:'base64'}),doc=await pdf.open('a.pdf');doc.close();" +
-    "parentPort.postMessage({available,pages:info.pageCount,texts:text.texts,seen,base64:shot.base64,frozen:Object.isFrozen(doc),closed:doc.isClosed,error:new pdf.PdfError('x','IO_ERROR').toString()});setInterval(()=>{},1000);";
+    "parentPort.postMessage({available,pages:info.pageCount,texts:text.texts,seen,aborted,base64:shot.base64,frozen:Object.isFrozen(doc),closed:doc.isClosed,error:new pdf.PdfError('x','IO_ERROR').toString()});setInterval(()=>{},1000);";
   const cjs = "const {parentPort}=require('node:worker_threads'),pdf=require('pdf');(async()=>{" + body + '})();';
   const esm = "import {parentPort} from 'node:worker_threads';import pdf from 'autojs6:pdf';" + body;
   const nested = "const {parentPort,Worker}=require('node:worker_threads');const child=new Worker(" + JSON.stringify(cjs) + ",{eval:true});child.on('message',v=>parentPort.postMessage(v));child.on('error',e=>{throw e;});";
@@ -53,7 +54,7 @@ test('CJS, ESM and nested Workers read and render through pdf and close their cl
     starts.length = 0;
     const worker = new Worker(entry, {execArgv: [], ...options});
     const result = await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject); });
-    assert.deepEqual(result, {available: true, pages: 2, texts: ['a', 'b'], seen: [50], base64: 'iVBORw0K', frozen: true, closed: true,
+    assert.deepEqual(result, {available: true, pages: 2, texts: ['a', 'b'], seen: [50], aborted: 'CANCELLED w', base64: 'iVBORw0K', frozen: true, closed: true,
       error: 'PdfError [IO_ERROR]: x'});
     assert.deepEqual(starts.slice(0, 5), [
       {name: 'isAvailable', args: [], permissions: ['files']},

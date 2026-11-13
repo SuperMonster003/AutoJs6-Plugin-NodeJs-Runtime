@@ -234,6 +234,47 @@ test('cancel() is a non-enumerable member of each answer: true while the call ru
   assert.equal(done.cancel(), false);
 });
 
+test('options.signal (Q55 (B)): an abort is cancel(), an aborted signal rejects at once, the signal never reaches the host', async () => {
+  const f = fixture({start: ({name}) => { if (name === 'merge' || name === 'split' || name === 'document.render') return false; }});
+  const reason = new Error('stop');
+  await assert.rejects(f.pdf.merge(['a.pdf', 'b.pdf'], 'ab.pdf', {signal: AbortSignal.abort(reason)}),
+    error => error instanceof f.pdf.PdfError && error.code === 'CANCELLED' && error.message === 'PDF operation cancelled' && error.cause === reason);
+  await assert.rejects(f.pdf.info('a.pdf', {signal: 1}), {code: 'INVALID_ARGUMENT', message: "'options.signal' must be an AbortSignal, got 1 (number)"});
+  await assert.rejects(f.pdf.text('a.pdf', {signal: {aborted: false}}), {code: 'INVALID_ARGUMENT'});
+  assert.equal(f.calls.filter(x => x.method === 'start').length, 0);
+  // An abort while the call runs cancels it on the host; cancel() answers false afterwards.
+  const controller = new AbortController();
+  const running = f.pdf.mergeAsync(['a.pdf', 'b.pdf'], 'ab.pdf', {signal: controller.signal, onProgress: () => {}});
+  await until(() => f.started('merge').length === 1, 'start');
+  assert.deepEqual(f.started('merge')[0].args[2], [['a.pdf', 'b.pdf'], 'ab.pdf', {}]);
+  await tick();
+  controller.abort('user');
+  await assert.rejects(running, error => error.code === 'CANCELLED' && error.cause === 'user');
+  assert.equal(running.cancel(), false);
+  await until(() => f.cancels().includes(f.started('merge')[0].id), 'host cancel');
+  // AbortSignal.timeout is the timeout; documents take a signal as well.
+  await assert.rejects(f.pdf.split('a.pdf', 'dir', {every: 1, signal: AbortSignal.timeout(30)}), error => error.code === 'CANCELLED' && error.cause?.name === 'TimeoutError');
+  const doc = await f.pdf.open('a.pdf'), stop = new AbortController();
+  const page = doc.render(1, {dpi: 72, signal: stop.signal});
+  await until(() => f.started('document.render').length === 1, 'document start');
+  assert.deepEqual(f.started('document.render')[0].args[2].slice(1), [1, {dpi: 72}]);
+  stop.abort();
+  await assert.rejects(page, {code: 'CANCELLED'});
+  await until(() => f.cancels().length === 3, 'document cancel');
+  // A settled call drops its listener, so a later abort changes nothing; fromHtml passes javaScript through.
+  const listeners = new Set();
+  const signal = {aborted: false, addEventListener: (type, listener) => listeners.add(listener), removeEventListener: (type, listener) => listeners.delete(listener)};
+  assert.equal((await f.pdf.fromHtml('<p>x</p>', 'x.pdf', {javaScript: false, signal})).pageCount, 1);
+  assert.equal(listeners.size, 0);
+  assert.deepEqual(f.started('fromHtml')[0].args[2], ['<p>x</p>', 'x.pdf', {javaScript: false}]);
+  // PdfViewSession.close answers no cancel() (Q54) and leaves a signal alone.
+  const session = await f.pdf.view('a.pdf', {page: 2, signal: new AbortController().signal});
+  assert.deepEqual(f.started('view')[0].args[2], ['a.pdf', {page: 2}]);
+  assert.equal(await session.close({finish: true, signal: AbortSignal.abort()}), session);
+  assert.deepEqual(f.started('view.close')[0].args[2].slice(1), [{finish: true}]);
+  assert.equal(f.cancels().length, 3);
+});
+
 test('rejections and request failures answer PdfError with the Rhino code and keep the capability fields', async () => {
   const f = fixture({start: ({name, reply}) => {
     if (name === 'info') { reply('reject', {code: 'WRONG_PASSWORD', message: 'the password is wrong'}); return true; }
