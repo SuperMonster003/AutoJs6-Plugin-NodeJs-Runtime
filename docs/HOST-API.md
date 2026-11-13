@@ -123,7 +123,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `camera` | open, start, poll, cancel, close, frame, recycle (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图); recycle 只凭 camera 能力回收本模块的帧与照片 (Q33 (a)) |
 | `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频" |
 | `pdf` | open, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, document.* 与 view.*) | 需 3-Paper PDF 1.0.0 或以上与宿主 6.8.1; 插件缺失时 PdfError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "PDF" |
-| `xlsx` | open, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, workbook.*, sheet.*, writer.* 与 view.*) | 需 3-Tally Sheet 1.0.0 或以上与宿主 6.8.1; 插件缺失时 XlsxError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "XLSX" |
+| `xlsx` | open, stage, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, workbook.*, sheet.*, writer.* 与 view.*) | 需 3-Tally Sheet 1.0.0 或以上与宿主 6.8.1; 插件缺失时 XlsxError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "XLSX" |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
 
 截屏需声明 `screen_capture` 与 `image`。`await images.requestScreenCapture()` 打开宿主既有 Android 授权流程, 授权后才启动 mediaProjection 前台服务; `captureScreen` / `media_projection.nextImage` 返回宿主图片句柄。`saveImage(handle, path, {format, quality})` 保存 PNG/JPEG/WebP, 默认 PNG, quality 为 0..100。`images.stopScreenCapture()` / capturer.stop、系统撤销和脚本结束释放会话; 未授权捕获返回 `permission-denied`。图片延续每次执行默认 32 个活跃句柄的既有限制, recycle 或执行结束释放。M14.1 未授权回归与真实授权链均已验收: 2026-09-10 Sony XQ-DQ72 返回 1096x2560 截图, PNG 尺寸与设备分辨率一致, 裁剪模板回读匹配到 (468,1220), 偏差 0 px。
@@ -276,7 +276,7 @@ await console.hide();
 
 ## XLSX (2026-11-13, 3-Tally Sheet P1.4)
 
-`xlsx` / `autojs6:xlsx` (3-Tally Sheet 看板 Q24 (a)), 以及 `$autojs.xlsx` 与 `autojs6:compat` 的同名成员, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.xlsx` 共用同一门面. 宿主桥模块 `xlsx`, 每次执行一个客户端 (open / start / poll / cancel / close), start 的操作名即 Rhino 的方法名 (`read`, `workbook.save`, `sheet.eachRow`, `writer.addRows`, `view.select` 等).
+`xlsx` / `autojs6:xlsx` (3-Tally Sheet 看板 Q24 (a)), 以及 `$autojs.xlsx` 与 `autojs6:compat` 的同名成员, 主线程与 Worker (CJS, ESM, 嵌套 Worker) 成员相同, Bun 的 `host.xlsx` 共用同一门面. 宿主桥模块 `xlsx`, 每次执行一个客户端 (open / stage / start / poll / cancel / close), start 的操作名即 Rhino 的方法名 (`read`, `workbook.save`, `sheet.eachRow`, `writer.addRows`, `view.select` 等). 参数的 JSON 超过 24 KiB 时 (例如 1000 行的 addRows), 门面先以 stage 按 16 KiB 分段 (base64) 送到宿主, start 再以返回的上传 id 代替参数数组 (3-Tally Sheet Q41 (a), Node broker 每次调用的参数上限为 32 KiB, Bun 每个请求 64 KiB); 每个客户端最多暂存 64 MiB, 超出时为 LIMIT_EXCEEDED, stage 不需要能力.
 
 - 成员: 与 Rhino `xlsx` 的 42 个导出相同: isAvailable, info, sheetNames, read, readAll, write, writeAll, append, convert, toCsv, merge, split, dedupe, recalc, encrypt, decrypt, sniff, open, create, createWriter, view, 除 isAvailable 外各带 xxxAsync, 以及 XlsxError. 同步名与 xxxAsync 是同一个返回 Promise 的调用, 两者都接受选项中的 `onProgress` (D108); 参数个数, 参数, 选项与错误码同 Rhino, 个数不符时以 INVALID_ARGUMENT reject, 不同步抛出.
 - 值: 参数须为 JSON 值, Date 以 `{$d: epochMillis}` 发给宿主, 结果里的 `{$d}` 还原为 Date (D31); NaN 与 Infinity 为 INVALID_ARGUMENT.

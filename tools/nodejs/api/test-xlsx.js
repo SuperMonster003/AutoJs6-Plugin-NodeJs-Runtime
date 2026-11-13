@@ -45,7 +45,7 @@ function requiredFor(operation) {
 // one id per workbook and name, as the host's handle register does.
 function fixture(hook = {}, create = factory) {
   let next = 0;
-  const clients = new Map(), calls = [], sheets = new Map(), names = new Map(), removed = new Set();
+  const clients = new Map(), calls = [], sheets = new Map(), names = new Map(), removed = new Set(), staged = new Map();
   const send = (client, id, type, value) => {
     const queue = clients.get(client); if (!queue) return;
     const bytes = Buffer.from(JSON.stringify({type, value}));
@@ -72,8 +72,21 @@ function fixture(hook = {}, create = factory) {
       }
       return found;
     }
+    if (method === 'stage') {
+      // The host's RuntimeOperationClients.stage: pieces join by bytes; start takes the upload once (Q41 (a)).
+      const upload = args[1] ?? 'upload-' + ++next;
+      assert(args[1] === null || staged.has(upload), 'unknown upload');
+      staged.set(upload, Buffer.concat([staged.get(upload) || Buffer.alloc(0), Buffer.from(args[2], 'base64')]));
+      return {id: upload};
+    }
     assert.equal(method, 'start');
-    const [client, name, input] = args, id = entry.id = 'op-' + ++next;
+    let [client, name, input] = args;
+    if (typeof input === 'string') {
+      assert(staged.has(input), 'unknown upload');
+      const bytes = staged.get(input); staged.delete(input); input = JSON.parse(bytes.toString('utf8'));
+    }
+    const id = entry.id = 'op-' + ++next;
+    entry.input = input;
     const reply = (type, value) => send(client, id, type, value);
     if (hook.start && typeof await hook.start({client, name, input, id, reply}) === 'boolean') return {id};
     if (name === 'isAvailable') reply('resolve', true);
@@ -101,7 +114,7 @@ function fixture(hook = {}, create = factory) {
     return {id};
   };
   const xlsx = create(native);
-  return {xlsx, clients, calls, send,
+  return {xlsx, clients, calls, send, staged,
     started: name => calls.filter(x => x.method === 'start' && x.args[1] === name),
     starts: () => calls.filter(x => x.method === 'start').map(x => x.args[1]),
     cancels: () => calls.filter(x => x.method === 'cancel').map(x => x.args[1])};
@@ -476,6 +489,39 @@ test('createWriter answers a Writer: addRow rows leave by 1000 in order, other c
   await invalid(writer.close(1, 2), 'Writer.close takes at most 1 argument(s), got 2');
 });
 
+test('arguments above 24 KiB reach the host in 16 KiB stage pieces and start names the upload (Q41 (a))', async () => {
+  const f = fixture();
+  await f.xlsx.write('small.xlsx', [['a', 1]]);
+  assert.equal(f.calls.filter(x => x.method === 'stage').length, 0, 'small arguments go with start');
+  assert.deepEqual(f.started('write')[0].args[2], ['small.xlsx', [['a', 1]]]);
+  // 1000 rows of about 60 bytes, with CJK text the pieces cut through and Dates. zh-CN: 约 60 字节的 1000 行, 含被分段切开的汉字与日期.
+  const rows = Array.from({length: 1000}, (_, i) => ['名称-' + i, i, 'x'.repeat(30), new Date(i)]);
+  const progress = [];
+  await f.xlsx.write('big.xlsx', rows, {onProgress: p => progress.push(p)});
+  const expected = ['big.xlsx', rows.map(([a, b, c, d]) => [a, b, c, {$d: d.getTime()}]), {}];
+  const bytes = Buffer.byteLength(JSON.stringify(expected));
+  assert(bytes > 24 * 1024, String(bytes));
+  const stages = f.calls.filter(x => x.method === 'stage'), start = f.started('write')[1];
+  assert.equal(stages.length, Math.ceil(bytes / (16 * 1024)));
+  assert.equal(stages[0].args[0], start.args[0]);
+  assert.equal(stages[0].args[1], null);
+  for (const stage of stages.slice(1)) assert.equal(stage.args[1], start.args[2]);
+  for (const stage of stages) assert(Buffer.from(stage.args[2], 'base64').length <= 16 * 1024);
+  assert.equal(typeof start.args[2], 'string');
+  assert.deepEqual(start.input, expected);
+  assert.deepEqual(start.options.permissions, ['files', 'files.write'], 'start still declares the capabilities');
+  assert.equal(f.staged.size, 0);
+  // A writer's chunk of 1000 rows is staged as well. zh-CN: Writer 的 1000 行一块同样分段送达.
+  const writer = await f.xlsx.createWriter('w.xlsx');
+  for (let i = 0; i < 1000; i++) writer.addRow(['行-' + i, i, 'y'.repeat(30)]);
+  await writer.close();
+  const chunk = f.started('writer.addRows')[0];
+  assert.equal(typeof chunk.args[2], 'string');
+  assert.equal(chunk.input[1].length, 1000);
+  assert.deepEqual(chunk.input[1][999], ['行-999', 999, 'y'.repeat(30)]);
+  assert.equal(f.staged.size, 0);
+});
+
 test('rows that fail to leave stay counted; a close whose rows fail aborts the writer; abort discards the waiting rows', async () => {
   let failing = true;
   const f = fixture({start: ({name, reply}) => { if (name === 'writer.addRows' && failing) { reply('reject', {code: 'IO_ERROR', message: 'disk full'}); return true; } }});
@@ -635,9 +681,9 @@ test('xlsx is wired into the Node tables, Workers, the capability catalog and th
   const catalog = JSON.parse(fs.readFileSync(path.join(root, 'app/src/main/assets/nodejs/node-capability-catalog.json'), 'utf8'));
   assert(catalog.bridge.modules.some(x => x.id === 'xlsx'));
   const operations = catalog.bridge.operations.filter(x => x.module === 'xlsx');
-  assert.deepEqual(operations.map(x => x.method).sort(), ['cancel', 'close', 'open', 'poll', 'start']);
+  assert.deepEqual(operations.map(x => x.method).sort(), ['cancel', 'close', 'open', 'poll', 'stage', 'start']);
   assert.deepEqual(operations.find(x => x.method === 'start').requiredCapabilities, ['files']);
-  for (const method of ['open', 'poll', 'cancel', 'close']) assert.deepEqual(operations.find(x => x.method === method).requiredCapabilities, []);
+  for (const method of ['open', 'stage', 'poll', 'cancel', 'close']) assert.deepEqual(operations.find(x => x.method === method).requiredCapabilities, []);
   const types = fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node/xlsx.d.ts'), 'utf8');
   for (const member of EXPORTS.filter(name => name !== 'XlsxError')) assert(types.includes(' ' + member + '('), 'xlsx.' + member);
   assert(types.includes('XlsxError: XlsxErrorConstructor;'));
@@ -679,6 +725,11 @@ test('the method tables and the capability rule match the host sources', {skip: 
   assert.deepEqual(list(capabilities, 'MODULE_WRITE_METHODS'), MODULE_WRITES);
   assert.deepEqual(list(capabilities, 'WORKBOOK_WRITE_METHODS'), ['Workbook.save']);
   assert(capabilities.includes('const val WRITER_OBJECT = "Writer"'));
+  // Node and Bun route stage for xlsx (Q41 (a)). zh-CN: Node 与 Bun 为 xlsx 路由 stage.
+  const engine = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/engine');
+  assert(fs.readFileSync(path.join(engine, 'NodeBridgeProtocol.kt'), 'utf8').includes('XLSX to RuntimeOperationClients.STAGED_METHODS,'));
+  assert(fs.readFileSync(path.join(engine, 'BunAutomationBridge.kt'), 'utf8').includes('Grants.XLSX_CONTROL to RuntimeOperationClients.STAGED_METHODS,'));
+  assert(fs.readFileSync(path.join(engine, 'RuntimeOperationClients.kt'), 'utf8').includes('val STAGED_METHODS = METHODS + "stage"'));
   const baseline = path.join(hostRoot, 'tools/api-coverage/pending-baseline.json');
   if (fs.existsSync(baseline)) {
     const pending = JSON.parse(fs.readFileSync(baseline, 'utf8')).pending;

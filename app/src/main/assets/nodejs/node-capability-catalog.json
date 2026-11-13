@@ -4227,6 +4227,11 @@
       },
       {
         "module": "xlsx",
+        "method": "stage",
+        "requiredCapabilities": []
+      },
+      {
+        "module": "xlsx",
         "method": "poll",
         "requiredCapabilities": []
       },
