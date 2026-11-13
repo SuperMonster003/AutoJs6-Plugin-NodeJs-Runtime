@@ -1,0 +1,19 @@
+# Immutable Node.js runtime API distribution lock.
+format=1
+coordinate=org.autojs.plugin.nodejs:nodejs-api:1.10.0
+file=nodejs-api-1.10.0.aar
+sha256=0c96c54564294fb7f856fec2fb651e635d666e5c916ce38cd045f1f0ede680a7
+aar.sha256=0c96c54564294fb7f856fec2fb651e635d666e5c916ce38cd045f1f0ede680a7
+classes.jar.sha256=97e92c02bb73d7663cb4d19b1751acdfef77beff760f1527b34a2fe4be93b38f
+source.sha256=c606df4c3b15def42ca9fb1d77c230b87a78a5a77bc50947ca850bb5511e31bc
+binary.api.sha256=f4871b733914c61f4d4e1abd4c67aa0602573a11fd2e1f21be4d41480f26ddc8
+abi.sha256=92d3c23a602d5981710a4fcdc391ea6e3a9962efcca314711170c71f52cb5e8d
+public.abi.sha256=92d3c23a602d5981710a4fcdc391ea6e3a9962efcca314711170c71f52cb5e8d
+aidl.transactions.sha256=c781e229418850724100564332b83141e461259b1356bae5b100a01481ca7323
+contract.version=2
+contract.min=2
+contract.max=3
+module.source.provider.contract.version=3
+source.owner=AutoJs6-Plugin-NodeJs-Runtime
+source.repository=AutoJs6-Plugin-NodeJs-Runtime
+source.gitBase=d55363f37f7e9bc871fcd0cab80bb8f71332951d

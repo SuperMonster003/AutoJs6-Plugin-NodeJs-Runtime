@@ -32,9 +32,9 @@
     "moduleSourceProvider": 3
   },
   "nodeJsApi": {
-    "coordinate": "org.autojs.plugin.nodejs:nodejs-api:1.9.0",
-    "version": "1.9.0",
-    "sha256": "850882f9d89ee7eb73505ff33629799d55805236e4446df79900593e3ab7726f",
+    "coordinate": "org.autojs.plugin.nodejs:nodejs-api:1.10.0",
+    "version": "1.10.0",
+    "sha256": "0c96c54564294fb7f856fec2fb651e635d666e5c916ce38cd045f1f0ede680a7",
     "aidlTransactionsSha256": "c781e229418850724100564332b83141e461259b1356bae5b100a01481ca7323"
   },
   "capabilityCatalog": {
