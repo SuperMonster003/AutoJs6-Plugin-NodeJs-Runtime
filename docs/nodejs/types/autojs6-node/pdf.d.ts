@@ -33,11 +33,16 @@ declare module "pdf" {
     /**
      * A throwing or rejecting `onProgress` cancels the call, which rejects with that error. An abort of `signal` is the
      * call's `cancel()`, and a signal aborted already rejects at once: both reject with CANCELLED whose `cause` is the
-     * abort's reason. There is no timeout option; `AbortSignal.timeout(ms)` gives one.
+     * abort's reason. `timeoutMs` is `signal: AbortSignal.timeout(timeoutMs)` beside `signal`: whichever comes first
+     * cancels the call, and an expired timeout rejects with CANCELLED whose `cause` is the TimeoutError DOMException of
+     * `AbortSignal.timeout`. Both apply until the call settles (for `open` and `view`, until the document or the viewer is
+     * ready); the methods of a viewer session leave both alone.
      */
     interface ProgressOptions {
         onProgress?: ((progress: Progress) => unknown) | null;
         signal?: AbortSignalLike | null;
+        /** Milliseconds, more than 0 and at most 2147483647; a fraction rounds up. */
+        timeoutMs?: number | null;
     }
 
     interface PasswordOptions extends ProgressOptions {
@@ -228,6 +233,11 @@ declare module "pdf" {
         outline?: string;
         /** One per input, null for an input without a password. */
         passwords?: Array<string | null>;
+        /**
+         * One outline title per input, null for the file name without `.pdf` (what an absent option gives); a blank name
+         * takes the document's title. Names past the size limit of the options reject with LIMIT_EXCEEDED.
+         */
+        displayNames?: Array<string | null>;
     }
 
     interface SplitOptions extends PasswordOptions {

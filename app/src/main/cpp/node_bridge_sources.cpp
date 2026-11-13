@@ -25586,7 +25586,9 @@ std::string buildEmbeddedScriptExecutionSource(
   // script alive while it is open (a backlog the script does not drain ends it with `reason` `overflow`). A function stays
   // here: `options.onProgress` receives the `progress` events, and a throw cancels the call, which rejects with it.
   // `options.signal` (an AbortSignal, Q55 (B)) stays here too: its abort is the call's `cancel()`, a signal aborted
-  // already rejects at once, both with `CANCELLED` and the abort's reason as `cause`; there is no timeout option.
+  // already rejects at once, both with `CANCELLED` and the abort's reason as `cause`. `options.timeoutMs` (Q93 C) is
+  // `signal: AbortSignal.timeout(timeoutMs)` beside it, whichever comes first cancels: `CANCELLED` with the `TimeoutError`
+  // DOMException of AbortSignal.timeout as `cause`. Viewer session methods leave both alone.
   function __autojs6_create_pdf(call) {
     let opening = null, generation = 0, pumping = false, wake = null;
     const records = new Map();
@@ -25652,13 +25654,33 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       return signal;
     }
-    // Rhino's PdfCalls.json for each argument; functions inside options (onProgress) and `signal` stay here.
+    // The same rule for `options.timeoutMs`: a positive finite number of milliseconds up to setTimeout's ceiling, a
+    // fraction rounded up (board Q113).
+    const MAX_TIMEOUT_MS = 2147483647;
+    function timeoutOf(args) {
+      let timeout = null;
+      for (const value of args) {
+        if (!plain(value) || value.timeoutMs === undefined || value.timeoutMs === null) continue;
+        const ms = value.timeoutMs;
+        if (typeof ms !== "number" || !(ms > 0 && ms <= MAX_TIMEOUT_MS)) {
+          throw invalid("'options.timeoutMs' must be a positive number of milliseconds up to " + MAX_TIMEOUT_MS + ", got " + brief(ms));
+        }
+        timeout = Math.ceil(ms);
+      }
+      return timeout;
+    }
+    // The abort reason of AbortSignal.timeout (board Q112).
+    const timeoutReason = () => typeof DOMException === "function"
+      ? new DOMException("The operation was aborted due to timeout", "TimeoutError")
+      : Object.assign(new Error("The operation was aborted due to timeout"), {name: "TimeoutError"});
+    // Rhino's PdfCalls.json for each argument; functions inside options (onProgress), `signal` and `timeoutMs` stay here.
+    const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
     function payloadOf(args) {
       const list = [...args];
       while (list.length && list[list.length - 1] === undefined) list.pop();
       return list.map(value => {
         if (value === undefined || value === null) return null;
-        if (plain(value) && Object.prototype.hasOwnProperty.call(value, "signal")) { const {signal, ...rest} = value; value = rest; }
+        if (plain(value) && (own(value, "signal") || own(value, "timeoutMs"))) { const {signal, timeoutMs, ...rest} = value; value = rest; }
         let text;
         try { text = JSON.stringify(value); } catch (error) { throw invalid("argument must be JSON-compatible: " + (error?.message ?? error)); }
         if (text === undefined) throw invalid("argument must be JSON-compatible, got " + brief(value));
@@ -25754,14 +25776,21 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       guard?.();
       record.callback = onProgressOf(args);
-      // PdfViewSession.close answers no cancel() (Q54), so it leaves a signal alone.
-      const signal = record.operation.startsWith("view.") ? null : signalOf(args);
+      // PdfViewSession.close answers no cancel() (Q54), so it leaves a signal and a timeout alone.
+      const viewer = record.operation.startsWith("view.");
+      const signal = viewer ? null : signalOf(args), timeout = viewer ? null : timeoutOf(args);
+      if (signal?.aborted) throw new PdfError("PDF operation cancelled", "CANCELLED", signal.reason);
+      const detach = [];
       if (signal) {
-        if (signal.aborted) throw new PdfError("PDF operation cancelled", "CANCELLED", signal.reason);
         const onAbort = () => record.stop(signal.reason);
         signal.addEventListener("abort", onAbort, {once: true});
-        record.release = () => signal.removeEventListener("abort", onAbort);
+        detach.push(() => signal.removeEventListener("abort", onAbort));
       }
+      if (timeout !== null) {
+        const timer = setTimeout(() => record.stop(timeoutReason()), timeout);
+        detach.push(() => clearTimeout(timer));
+      }
+      if (detach.length) record.release = () => { for (const undo of detach) undo(); };
       const payload = prefix.concat(payloadOf(args));
       const epoch = record.epoch = generation;
       record.client = await client();

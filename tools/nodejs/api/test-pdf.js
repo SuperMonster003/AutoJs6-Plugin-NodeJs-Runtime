@@ -275,6 +275,75 @@ test('options.signal (Q55 (B)): an abort is cancel(), an aborted signal rejects 
   assert.equal(f.cancels().length, 3);
 });
 
+// A copy whose timers of 4321 ms are held here (fired by hand, counted while armed); other timers run as usual.
+function timedFactory(timers) {
+  let next = 0;
+  return new Function('setTimeout', 'clearTimeout', facade + ';return __autojs6_create_pdf;')(
+    (task, ms) => { if (ms !== 4321) return setTimeout(task, ms); const id = 'timer-' + ++next; timers.set(id, task); return id; },
+    id => typeof id === 'string' ? timers.delete(id) : clearTimeout(id));
+}
+
+test('options.timeoutMs (Q93 (C)): AbortSignal.timeout beside signal, whichever comes first, the option never reaches the host', async () => {
+  const timers = new Map(), fire = () => { const [id, task] = [...timers][0]; timers.delete(id); task(); };
+  const f = fixture({start: ({name}) => { if (name === 'merge' || name === 'split' || name === 'document.render') return false; }}, timedFactory(timers));
+  for (const bad of [0, -1, NaN, Infinity, 2147483648, '10', true, {}]) {
+    await assert.rejects(f.pdf.info('a.pdf', {timeoutMs: bad}), {code: 'INVALID_ARGUMENT'});
+  }
+  await assert.rejects(f.pdf.info('a.pdf', {timeoutMs: 0}),
+    {code: 'INVALID_ARGUMENT', message: "'options.timeoutMs' must be a positive number of milliseconds up to 2147483647, got 0 (number)"});
+  // A signal aborted already still rejects at once with its own reason.
+  await assert.rejects(f.pdf.info('a.pdf', {timeoutMs: 4321, signal: AbortSignal.abort('first')}), {code: 'CANCELLED', cause: 'first'});
+  assert.equal(f.calls.filter(x => x.method === 'start').length, 0);
+  assert.equal(timers.size, 0);
+  // The timeout expires: CANCELLED with the TimeoutError of AbortSignal.timeout and a host cancel; displayNames (Q81 (B)) pass through.
+  const merging = f.pdf.mergeAsync(['a.pdf', 'b.pdf'], 'ab.pdf', {timeoutMs: 4320.2, displayNames: ['Cover', null]});
+  await until(() => f.started('merge').length === 1, 'start');
+  assert.deepEqual(f.started('merge')[0].args[2], [['a.pdf', 'b.pdf'], 'ab.pdf', {displayNames: ['Cover', null]}]);
+  assert.equal(timers.size, 1);
+  fire();
+  let timedOut;
+  await assert.rejects(merging, error => (timedOut = error).code === 'CANCELLED' && error.message === 'PDF operation cancelled');
+  assert.equal(merging.cancel(), false);
+  await until(() => f.cancels().includes(f.started('merge')[0].id), 'host cancel');
+  // The same rejection as signal: AbortSignal.timeout(ms).
+  let viaSignal;
+  await assert.rejects(f.pdf.split('a.pdf', 'dir', {every: 1, signal: AbortSignal.timeout(10)}), error => (viaSignal = error).code === 'CANCELLED');
+  const shape = error => [error.code, error.message, error.cause instanceof DOMException, error.cause.name, error.cause.message, error.cause.code];
+  assert.deepEqual(shape(timedOut), shape(viaSignal));
+  assert.deepEqual(shape(timedOut).slice(2), [true, 'TimeoutError', 'The operation was aborted due to timeout', 23]);
+  // Whichever comes first: an abort clears the timer, a timeout drops the abort listener.
+  const controller = new AbortController();
+  const aborted = f.pdf.split('a.pdf', 'dir', {every: 1, signal: controller.signal, timeoutMs: 4321});
+  await until(() => f.started('split').length === 2, 'split start');
+  assert.deepEqual(f.started('split')[1].args[2], ['a.pdf', 'dir', {every: 1}]);
+  assert.equal(timers.size, 1);
+  controller.abort('user');
+  await assert.rejects(aborted, {code: 'CANCELLED', cause: 'user'});
+  assert.equal(timers.size, 0);
+  const listeners = new Set();
+  const signal = {aborted: false, addEventListener: (type, listener) => listeners.add(listener), removeEventListener: (type, listener) => listeners.delete(listener)};
+  const doc = await f.pdf.open('a.pdf', {timeoutMs: 4321});
+  assert.equal(timers.size, 0);
+  const page = doc.render(1, {dpi: 72, signal, timeoutMs: 4321});
+  await until(() => f.started('document.render').length === 1, 'document start');
+  assert.deepEqual(f.started('document.render')[0].args[2].slice(1), [1, {dpi: 72}]);
+  assert.equal(listeners.size, 1);
+  fire();
+  await assert.rejects(page, error => error.code === 'CANCELLED' && error.cause?.name === 'TimeoutError');
+  assert.equal(listeners.size, 0);
+  await until(() => f.cancels().includes(f.started('document.render')[0].id), 'document cancel');
+  // A call that ends first clears its timer.
+  assert.equal((await f.pdf.info('a.pdf', {timeoutMs: 4321})).pageCount, 1);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(f.started('info')[0].args[2], ['a.pdf', {}]);
+  // A viewer opens under the timeout; session methods leave timeoutMs alone like signal (Q54) and never send it.
+  const session = await f.pdf.view('a.pdf', {page: 2, timeoutMs: 4321});
+  assert.equal(timers.size, 0);
+  assert.deepEqual(f.started('view')[0].args[2], ['a.pdf', {page: 2}]);
+  assert.equal(await session.close({finish: true, timeoutMs: 0}), session);
+  assert.deepEqual(f.started('view.close')[0].args[2].slice(1), [{finish: true}]);
+});
+
 test('rejections and request failures answer PdfError with the Rhino code and keep the capability fields', async () => {
   const f = fixture({start: ({name, reply}) => {
     if (name === 'info') { reply('reject', {code: 'WRONG_PASSWORD', message: 'the password is wrong'}); return true; }
@@ -442,6 +511,9 @@ test('pdf is wired into the Node tables, Workers, the capability catalog and the
   assert(types.includes('PdfError: PdfErrorConstructor;'));
   for (const member of DOCUMENT_MEMBERS) assert(types.includes(' ' + member + '(') || types.includes(' ' + member + ':'), 'PdfDocument.' + member);
   for (const member of SESSION_MEMBERS) assert(types.includes(' ' + member + '(') || types.includes(' ' + member + ':'), 'PdfViewSession.' + member);
+  // Q81 (B) and Q93 (C): merge names its outline entries, every call takes a timeout beside its signal.
+  assert(/interface MergeOptions extends ProgressOptions \{[^}]*displayNames\?: Array<string \| null>;/.test(types), 'MergeOptions.displayNames');
+  assert(/interface ProgressOptions \{[^}]*timeoutMs\?: number \| null;/.test(types), 'ProgressOptions.timeoutMs');
   for (const file of ['index.d.ts', 'autojs_global.d.ts', 'rhino_compat.d.ts']) {
     assert(fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node', file), 'utf8').includes('pdf'), file);
   }
@@ -468,6 +540,14 @@ test('the operation table and the capability rule match the host sources', {skip
   assert.deepEqual(list(capabilities, 'DOCUMENT_WRITE_METHODS'), DOCUMENT_WRITES);
   assert.deepEqual([...list(capabilities, 'DOCUMENT_READ_METHODS'), ...DOCUMENT_WRITES].sort(), [...DOCUMENT_METHODS].sort());
   assert(bridge.includes('options?.optString("encoding") != ENCODING_BASE64'), 'a render without base64 writes a file');
+  // The merge options the types declare are those the host reads (Q81 (B) opened displayNames to scripts).
+  const scriptArguments = fs.readFileSync(path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/runtime/api/pdf/PdfScriptArguments.kt'), 'utf8');
+  const merge = scriptArguments.slice(scriptArguments.indexOf('    fun merge('), scriptArguments.indexOf('    const val MERGE_REQUEST_BUDGET'));
+  const read = [...merge.matchAll(/(?:element|choice)\("(\w+)"/g)].map(x => x[1]).sort();
+  assert.deepEqual(read, ['displayNames', 'outline', 'passwords']);
+  const types = fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node/pdf.d.ts'), 'utf8');
+  const declared = types.slice(types.indexOf('interface MergeOptions'), types.indexOf('}', types.indexOf('interface MergeOptions')));
+  assert.deepEqual([...declared.matchAll(/^\s+(\w+)\?:/gm)].map(x => x[1]).sort(), read);
   const baseline = path.join(hostRoot, 'tools/api-coverage/pending-baseline.json');
   if (fs.existsSync(baseline)) {
     const pending = JSON.parse(fs.readFileSync(baseline, 'utf8')).pending;
