@@ -522,7 +522,7 @@ test('arguments above 24 KiB reach the host in 16 KiB stage pieces and start nam
   assert.equal(f.staged.size, 0);
 });
 
-test('rows that fail to leave stay counted; a close whose rows fail aborts the writer; abort discards the waiting rows', async () => {
+test('rows that fail to leave stay counted; a close whose rows fail aborts the writer; abort keeps the waiting rows counted (D201)', async () => {
   let failing = true;
   const f = fixture({start: ({name, reply}) => { if (name === 'writer.addRows' && failing) { reply('reject', {code: 'IO_ERROR', message: 'disk full'}); return true; } }});
   const writer = await f.xlsx.createWriter('o.csv');
@@ -532,14 +532,80 @@ test('rows that fail to leave stay counted; a close whose rows fail aborts the w
   await assert.rejects(writer.close(), {code: 'IO_ERROR'});
   await until(() => f.started('writer.abort').length === 1, 'abort');
   assert.equal(f.started('writer.close').length, 0);
+  assert.equal(writer.rowCount, 1000, 'a failed close keeps the count');
+  await assert.rejects(writer.addRow([1000]), {code: 'SESSION_CLOSED'});
+  await assert.rejects(writer.addRows([[1000]]), {code: 'SESSION_CLOSED'});
+  assert.equal(writer.rowCount, 1000);
   failing = false;
   const other = await f.xlsx.createWriterAsync('p.csv');
   other.addRow([1]); other.addRow([2]);
   assert.equal(await other.abortAsync(), null);
-  assert.equal(other.rowCount, 0);
+  assert.equal(other.rowCount, 2, 'as Rhino, abort keeps the count');
+  await assert.rejects(other.addRow([3]), {code: 'SESSION_CLOSED'});
+  await assert.rejects(other.addSheet('T'), {code: 'SESSION_CLOSED'});
+  assert.equal(other.rowCount, 2);
   assert.equal(await other.abort(), null);
   assert.equal(f.started('writer.abort').length, 2);
   assert.equal(f.started('writer.addRows').length, 2, 'the aborted rows never left');
+  assert.equal(f.started('writer.addSheet').length, 0);
+});
+
+test('a failed send puts back only the rows the plugin did not accept, addRows counts what left, a retry repeats no row (Q100 (a))', async () => {
+  // The host takes the rows of `failing.accept` before it rejects with `failing.error` (its acceptedRows, if any).
+  // zh-CN: 宿主先接收 `failing.accept` 行, 再以 `failing.error` (可带 acceptedRows) 拒绝.
+  let failing = null;
+  const written = [];
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name !== 'writer.addRows') return;
+    const rows = input[1];
+    if (!failing) { written.push(...rows); return; }
+    written.push(...rows.slice(0, failing.accept));
+    reply('reject', failing.error); failing = null; return true;
+  }});
+  const writer = await f.xlsx.createWriter('q.csv');
+  failing = {accept: 600, error: {code: 'LIMIT_EXCEEDED', message: 'chunk 2 failed', acceptedRows: 600}};
+  for (let i = 0; i < 999; i++) writer.addRow([i]);
+  const error = await writer.addRow([999]).then(() => assert.fail('the send should fail'), error => error);
+  assert.equal(error.code, 'LIMIT_EXCEEDED');
+  assert.equal(error.acceptedRows, undefined, 'no field beyond Rhino XlsxError');
+  assert.deepEqual(Object.keys(error), ['code']);
+  assert.equal(writer.rowCount, 1000, 'the 400 rows the plugin did not take are back in the buffer');
+  await writer.addSheet('next');
+  assert.deepEqual(f.started('writer.addRows')[1].input[1], Array.from({length: 400}, (_, i) => [600 + i]));
+  assert.deepEqual(written, Array.from({length: 1000}, (_, i) => [i]), 'every row once, in order');
+  assert.equal(writer.rowCount, 1000);
+  // An explicit addRows counts the rows that left, as Rhino; the script retries the rest. zh-CN: 显式 addRows 按已发出的行计数, 同 Rhino; 脚本重试其余的行.
+  const rows = [['a'], ['b'], ['c']], before = writer.rowCount;
+  failing = {accept: 1, error: {code: 'INVALID_ARGUMENT', message: 'row 2 is invalid', acceptedRows: 1}};
+  await assert.rejects(writer.addRows(rows), {code: 'INVALID_ARGUMENT'});
+  assert.equal(writer.rowCount, before + 1);
+  await writer.addRows(rows.slice(writer.rowCount - before));
+  assert.equal(writer.rowCount, before + 3);
+  assert.deepEqual(written.slice(-3), rows);
+  // Rows sent ahead of an addRows count once: their send read the count, the addRows that failed with it adds none.
+  // zh-CN: addRows 之前发出的缓冲行只计一次: 计数由其发送读取, 随之失败的 addRows 不再计入.
+  writer.addRow(['x']); writer.addRow(['y']);
+  failing = {accept: 1, error: {code: 'IO_ERROR', message: 'disk full', acceptedRows: 1}};
+  await assert.rejects(writer.addRows([['z']]), {code: 'IO_ERROR'});
+  assert.equal(writer.rowCount, before + 5, 'x left, y waits, z was refused');
+  assert.deepEqual(written.slice(-1), [['x']]);
+  // A host without acceptedRows (a 6.8.1 pre-release) or with a count above the rows sent puts back the whole send.
+  // zh-CN: 没有 acceptedRows 的宿主 (6.8.1 预发布构建), 或计数超过发送行数时, 整批放回.
+  for (const extra of [{}, {acceptedRows: 5}, {acceptedRows: -1}, {acceptedRows: 0.5}]) {
+    failing = {accept: 0, error: {code: 'IO_ERROR', message: 'binder failed', ...extra}};
+    await assert.rejects(writer.addSheet('S'), {code: 'IO_ERROR'});
+    assert.equal(writer.rowCount, before + 5);
+  }
+  await writer.close();
+  assert.deepEqual(written.slice(-1), [['y']]);
+  assert.equal(written.length, before + 5);
+  // A SESSION_CLOSED of the host closes the facade's writer as well (D201). zh-CN: 宿主的 SESSION_CLOSED 同样关闭门面的写出器 (D201).
+  const lost = await f.xlsx.createWriter('r.csv');
+  lost.addRow([1]);
+  failing = {accept: 0, error: {code: 'SESSION_CLOSED', message: 'the writer is closed (addRows)', acceptedRows: 0}};
+  await assert.rejects(lost.addSheet('S'), {code: 'SESSION_CLOSED'});
+  await assert.rejects(lost.addRow([2]), {code: 'SESSION_CLOSED', message: 'the writer is closed'});
+  assert.equal(lost.rowCount, 1);
 });
 
 test('view answers a SheetViewSession: buffered select events, update / select / state / close, the close event ends it', async () => {

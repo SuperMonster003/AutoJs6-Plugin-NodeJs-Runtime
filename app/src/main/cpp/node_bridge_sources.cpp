@@ -26001,7 +26001,17 @@ std::string buildEmbeddedScriptExecutionSource(
       const message = value && value.message !== undefined ? String(value.message) : String(value);
       const error = new XlsxError(message, String(value?.code || "INTERNAL").replace(/^ERR_AUTOJS6_XLSX_/, ""));
       for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      if (Number.isSafeInteger(value?.acceptedRows) && value.acceptedRows >= 0) accepted.set(error, value.acceptedRows);
       return error;
+    }
+    // The rows of a failed `writer.addRows` the plugin accepted (the host's `acceptedRows`, Q100 (a)): read once, and never a
+    // field of the script's error (Rhino's XlsxError has none). A host without the field, or a count above the rows sent,
+    // counts none.
+    const accepted = new WeakMap();
+    function acceptedOf(error, total) {
+      const rows = accepted.get(error);
+      accepted.delete(error);
+      return rows <= total ? rows : 0;
     }
     const invalid = message => new XlsxError(message, "INVALID_ARGUMENT");
     const closed = noun => new XlsxError("the " + noun + " is closed", "SESSION_CLOSED");
@@ -26092,7 +26102,7 @@ std::string buildEmbeddedScriptExecutionSource(
     function forget(record) { if (records.get(record.key) === record) records.delete(record.key); record.fragments = []; record.paused = false; }
     function finish(record) { forget(record); record.settled = true; record.release?.(); record.always?.(); }
     function settle(record, value) { finish(record); record.resolve(value); }
-    function reject(record, error) { finish(record); record.reject(error); }
+    function reject(record, error) { finish(record); record.failed?.(error); record.reject(error); }
     const abandon = record => { if (record.key !== null) raw("cancel", [record.client, record.key]).catch(() => {}); };
     const poke = () => { if (pumping) wake?.(); else setTimeout(pump, 0); };
     function progress(record, value) {
@@ -26203,10 +26213,11 @@ std::string buildEmbeddedScriptExecutionSource(
     }
     // options: prefix (the object id), guard, owner (the object whose calls stay in order), wrap(value, record) for the
     // answer, before() awaited when the call's turn came, encoded (arguments already in their JSON form), setup(record),
-    // always() once the call settled.
+    // always() once the call settled, failed(error) once it failed.
     function invoke(operation, label, min, max, args, options = {}) {
       const record = {operation, key: null, client: null, epoch: generation, fragments: [], settled: false, callback: null, view: null,
-        early: null, stream: null, paused: false, wrap: options.wrap || null, after: null, release: null, always: options.always || null};
+        early: null, stream: null, paused: false, wrap: options.wrap || null, after: null, release: null, always: options.always || null,
+        failed: options.failed || null};
       const promise = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
       if (options.owner) {
         // The next call waits for this one and for those before it (a call cancelled in the queue releases only itself).
@@ -26388,23 +26399,30 @@ std::string buildEmbeddedScriptExecutionSource(
     // Writer: `writer.<name>` operations of the id `createWriter` answered. Rows of `addRow` without options wait here and
     // leave as one `addRows` of ROW_CHUNK_ROWS (the host's Writer buffers the same way); any other call sends them first,
     // and a close whose rows fail aborts the writer as the host does. `close({ onProgress })` reports the finish (Q40).
+    // As Rhino's Writer (D201, Q100 (a)): a failed send puts back only the rows the plugin did not accept, a failed `addRows`
+    // counts those it accepted, and after `close` (also a failed one), `abort` or a `SESSION_CLOSED` of the host every call
+    // but the idempotent `abort` fails at once with `rowCount` unchanged (buffered rows stay counted and never leave).
     const WRITER_ROWS = 1000;
     function writerOf(reference, epoch) {
       const known = objects.get(reference.id);
       if (known) return known.object;
       const id = reference.id, format = reference.format;
       const owner = {chain: Promise.resolve(), epoch, closed: false, noun: "writer"};
-      // `counted`: rows sent or on their way; rows of a failed send go back to the buffer.
+      // `counted`: rows sent or on their way; rows of a failed send the plugin did not accept go back to the buffer.
       let buffer = [], counted = 0;
       const isClosed = () => owner.closed || epoch !== generation;
       const guard = () => { if (isClosed()) throw closed("writer"); };
-      const options = extra => Object.assign({prefix: [id], owner}, extra);
+      const watch = error => { if (error?.code === "SESSION_CLOSED") owner.closed = true; };
+      const options = extra => Object.assign({prefix: [id], owner, failed: watch}, extra);
       const count = rows => value => { counted += rows; return value; };
       function send() {
-        if (!buffer.length) return null;
+        if (!buffer.length || isClosed()) return null;
         const rows = buffer; buffer = []; counted += rows.length;
         const sending = invoke("writer.addRows", "Writer.addRow", 1, 1, [rows], options({encoded: true}));
-        sending.catch(() => { counted -= rows.length; buffer = rows.concat(buffer); });
+        sending.catch(error => {
+          const sent = acceptedOf(error, rows.length);
+          counted -= rows.length - sent; buffer = rows.slice(sent).concat(buffer);
+        });
         return sending;
       }
       const ahead = (sending, abort) => sending && (() => sending.then(() => undefined, error => {
@@ -26434,7 +26452,9 @@ std::string buildEmbeddedScriptExecutionSource(
         },
         addRows: label => (...args) => {
           const sending = send(), rows = Array.isArray(args[0]) ? args[0].length : 0;
-          return invoke("writer.addRows", label, 1, 1, args, options({guard, before: ahead(sending), wrap: count(rows)}));
+          // A failure of the rows sent ahead was counted by their send (acceptedOf reads a count once).
+          return invoke("writer.addRows", label, 1, 1, args, options({guard, before: ahead(sending), wrap: count(rows),
+            failed: error => { watch(error); counted += acceptedOf(error, rows); }}));
         },
         close: label => (...args) => {
           if (args.length > 1) return rejected(invalid(label + " takes at most 1 argument(s), got " + args.length));
@@ -26447,7 +26467,7 @@ std::string buildEmbeddedScriptExecutionSource(
         abort: label => (...args) => {
           if (args.length > 0) return rejected(invalid(label + " takes at most 0 argument(s), got " + args.length));
           if (isClosed()) return resolved(null);
-          buffer = []; owner.closed = true;
+          owner.closed = true;
           return invoke("writer.abort", label, 0, 0, args, options({always: drop}));
         }
       };
