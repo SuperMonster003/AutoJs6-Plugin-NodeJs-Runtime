@@ -25974,7 +25974,8 @@ std::string buildEmbeddedScriptExecutionSource(
   // with a non-enumerable `cancel()`, true while the call runs, and dates travel as `{ $d: epochMillis }` both ways (D31).
   // `open` / `create` answer a Workbook, its `sheet` / `addSheet` / `copySheet` a Sheet and `createWriter` a Writer; calls on
   // one object reach the host in the script's order (D105), rows of `addRow` leave by 1000 as the host's Writer sends them
-  // (D106), and the execution's end closes what the script left open. `sheet.eachRow(callback, options?)` answers the rows
+  // (D106), a cancelled Writer send rejects once the host told the rows it had taken (Q104 (b)), and the execution's end
+  // closes what the script left open. `sheet.eachRow(callback, options?)` answers the rows
   // delivered (a callback answering `false` stops, a Promise it answers is awaited) and `sheet.eachRow(options?)` is an
   // async iterator of `{ rows, startRow }` chunks that starts at its first `next()`; a consumer two chunks behind pauses
   // the reader (D107). `view` answers a SheetViewSession whose `select` / `close` events keep the script alive while it is
@@ -26100,9 +26101,16 @@ std::string buildEmbeddedScriptExecutionSource(
       return opening;
     }
     function forget(record) { if (records.get(record.key) === record) records.delete(record.key); record.fragments = []; record.paused = false; }
-    function finish(record) { forget(record); record.settled = true; record.release?.(); record.always?.(); }
+    function finish(record) { forget(record); record.settled = true; clearTimeout(record.waiting); record.release?.(); record.always?.(); }
     function settle(record, value) { finish(record); record.resolve(value); }
-    function reject(record, error) { finish(record); record.failed?.(error); record.reject(error); }
+    function reject(record, error) { finish(record); record.failed?.(error, record); record.reject(error); }
+    // A cancelled call rejects with CANCELLED; `rows` the plugin accepted before (a Writer send, Q104 (b)) are counted by the
+    // call's failed() as after a failure.
+    function cancelled(record, rows) {
+      const error = new XlsxError("XLSX operation cancelled", "CANCELLED");
+      if (rows > 0) accepted.set(error, rows);
+      reject(record, error);
+    }
     const abandon = record => { if (record.key !== null) raw("cancel", [record.client, record.key]).catch(() => {}); };
     const poke = () => { if (pumping) wake?.(); else setTimeout(pump, 0); };
     function progress(record, value) {
@@ -26125,6 +26133,14 @@ std::string buildEmbeddedScriptExecutionSource(
     }
     function route(record, event) {
       const value = revive(event.value);
+      // A cancelled row send waits only for its answer, which tells what the plugin took before the cancel (Q104 (b)): all
+      // of the call's rows when it resolved, its acceptedRows when it rejected.
+      if (record.cancelling) {
+        if (event.type === "resolve" || event.type === "reject") {
+          cancelled(record, event.type === "resolve" ? record.total : acceptedOf(failure(value), record.total));
+        }
+        return;
+      }
       if (event.type === "progress") return progress(record, value);
       if (event.type === "rows") return record.stream?.push(value);
       if (event.type === "event") return record.view ? viewerEvent(record, value) : void (record.early ||= []).push(value);
@@ -26188,13 +26204,19 @@ std::string buildEmbeddedScriptExecutionSource(
       if (args.length > max) throw invalid(label + " takes at most " + max + " argument(s), got " + args.length);
       options.guard?.();
       record.callback = takeProgress(record.operation, args);
-      const payload = (options.prefix || []).concat(options.encoded ? args : payloadOf(args));
+      let payload = options.turn ? null : (options.prefix || []).concat(options.encoded ? args : payloadOf(args));
       // The calls on one object start in the script's order, each once the previous one settled.
       if (record.after) await record.after;
       if (record.settled) return;
       if (options.owner && options.owner.epoch !== generation) throw closed(options.owner.noun);
       if (options.before) await options.before();
       if (record.settled) return;
+      if (options.turn) {
+        // A Writer send takes its rows when its turn came (Q104 (b)); with none left, it is done.
+        const turned = options.turn(record);
+        if (!turned) return settle(record, null);
+        payload = (options.prefix || []).concat(turned);
+      }
       const epoch = record.epoch = generation;
       record.client = await client();
       if (record.settled) return;
@@ -26202,22 +26224,28 @@ std::string buildEmbeddedScriptExecutionSource(
       const input = await staged(record.client, payload);
       if (record.settled) return;
       if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");
-      const descriptor = await raw("start", [record.client, record.operation, input], permissions(record.operation));
+      record.starting = true;
+      const descriptor = await raw("start", [record.client, record.operation, input], permissions(record.operation))
+        .finally(() => { record.starting = false; });
       record.key = descriptor.id;
       if (record.settled) return abandon(record);
       if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");
       records.set(record.key, record);
+      if (record.cancelling) abandon(record);
       // A stream lets the next call on its object start (a callback may read the sheet while it runs).
       if (record.stream) record.release?.();
       poke();
     }
     // options: prefix (the object id), guard, owner (the object whose calls stay in order), wrap(value, record) for the
-    // answer, before() awaited when the call's turn came, encoded (arguments already in their JSON form), setup(record),
-    // always() once the call settled, failed(error) once it failed.
+    // answer, before() awaited when the call's turn came, turn(record) for the arguments then (null: nothing to do), encoded
+    // (arguments already in their JSON form), setup(record), always() once the call settled, failed(error, record) once it
+    // failed, reports (a row send whose cancel waits for the host's answer; `record.total` holds its rows).
+    // A host that never answers a cancelled send (a 6.8.1 pre-release) is given up after CANCEL_WAIT as if it took no row.
+    const CANCEL_WAIT = 30000;
     function invoke(operation, label, min, max, args, options = {}) {
       const record = {operation, key: null, client: null, epoch: generation, fragments: [], settled: false, callback: null, view: null,
         early: null, stream: null, paused: false, wrap: options.wrap || null, after: null, release: null, always: options.always || null,
-        failed: options.failed || null};
+        failed: options.failed || null, reports: options.reports || false, starting: false, cancelling: false, total: undefined, waiting: null};
       const promise = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
       if (options.owner) {
         // The next call waits for this one and for those before it (a call cancelled in the queue releases only itself).
@@ -26226,12 +26254,23 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       options.setup?.(record);
       Object.defineProperty(promise, "cancel", {value: function cancel() {
-        if (record.settled) return false;
-        reject(record, new XlsxError("XLSX operation cancelled", "CANCELLED"));
+        if (record.settled || record.cancelling) return false;
+        // A row send the host has (or is starting) settles with the host's answer, which tells the rows the plugin accepted;
+        // the next call on the writer waits for it (Q104 (b)).
+        if (record.reports && (record.key !== null || record.starting)) {
+          record.cancelling = true;
+          abandon(record);
+          record.waiting = setTimeout(() => { if (!record.settled) cancelled(record, 0); }, CANCEL_WAIT);
+          record.waiting?.unref?.();
+          return true;
+        }
+        cancelled(record, 0);
         abandon(record);
         return true;
       }});
-      begin(record, label, min, max, args, options).catch(error => { if (!record.settled) reject(record, failure(error)); });
+      begin(record, label, min, max, args, options).catch(error => {
+        if (!record.settled) record.cancelling ? cancelled(record, 0) : reject(record, failure(error));
+      });
       return promise;
     }
     // Sheet.eachRow's stream: chunks wait here for the callback, one at a time; two waiting chunks pause the poll of the
@@ -26399,32 +26438,42 @@ std::string buildEmbeddedScriptExecutionSource(
     // Writer: `writer.<name>` operations of the id `createWriter` answered. Rows of `addRow` without options wait here and
     // leave as one `addRows` of ROW_CHUNK_ROWS (the host's Writer buffers the same way); any other call sends them first,
     // and a close whose rows fail aborts the writer as the host does. `close({ onProgress })` reports the finish (Q40).
-    // As Rhino's Writer (D201, Q100 (a)): a failed send puts back only the rows the plugin did not accept, a failed `addRows`
+    // As Rhino's Writer (D201, Q100 (a)): a failed send keeps only the rows the plugin did not accept, a failed `addRows`
     // counts those it accepted, and after `close` (also a failed one), `abort` or a `SESSION_CLOSED` of the host every call
     // but the idempotent `abort` fails at once with `rowCount` unchanged (buffered rows stay counted and never leave).
+    // Calls the script did not await keep the order of its rows (Q104 (b)): a send takes, when its turn came, the rows added
+    // before it that the plugin has not accepted, so rows a failed or cancelled send left go first and to the sheet they were
+    // added for, and a cancelled send counts what the host had taken, as a failed one does.
     const WRITER_ROWS = 1000;
     function writerOf(reference, epoch) {
       const known = objects.get(reference.id);
       if (known) return known.object;
       const id = reference.id, format = reference.format;
       const owner = {chain: Promise.resolve(), epoch, closed: false, noun: "writer"};
-      // `counted`: rows sent or on their way; rows of a failed send the plugin did not accept go back to the buffer.
-      let buffer = [], counted = 0;
+      // `buffer`: rows of addRow the plugin has not accepted, also those on their way; `base`: the row number of buffer[0];
+      // `cuts`: the end of the rows of each send not settled yet; `counted`: rows the plugin accepted.
+      let buffer = [], base = 0, counted = 0;
+      const cuts = [];
       const isClosed = () => owner.closed || epoch !== generation;
       const guard = () => { if (isClosed()) throw closed("writer"); };
       const watch = error => { if (error?.code === "SESSION_CLOSED") owner.closed = true; };
       const options = extra => Object.assign({prefix: [id], owner, failed: watch}, extra);
       const count = rows => value => { counted += rows; return value; };
+      const take = rows => { if (rows > 0) { buffer.splice(0, rows); base += rows; counted += rows; } };
       function send() {
         if (!buffer.length || isClosed()) return null;
-        const rows = buffer; buffer = []; counted += rows.length;
-        const sending = invoke("writer.addRows", "Writer.addRow", 1, 1, [rows], options({encoded: true}));
-        sending.catch(error => {
-          const sent = acceptedOf(error, rows.length);
-          counted -= rows.length - sent; buffer = rows.slice(sent).concat(buffer);
-        });
-        return sending;
+        const cut = base + buffer.length;
+        cuts.push(cut);
+        // Once settled, rows the plugin did not take count again toward the next send (as in the host's buffer), unless a
+        // later send takes them.
+        return invoke("writer.addRows", "Writer.addRow", 0, 0, [], options({encoded: true, reports: true,
+          turn: record => { const rows = buffer.slice(0, Math.max(0, cut - base)); record.total = rows.length; return rows.length ? [rows] : null; },
+          wrap: (value, record) => { take(record.total); return value; },
+          failed: (error, record) => { watch(error); take(acceptedOf(error, record.total)); },
+          always: () => { cuts.splice(cuts.indexOf(cut), 1); }}));
       }
+      // Rows no unsettled send will take. zh-CN: 没有未了结的发送会带走的行.
+      const unclaimed = () => base + buffer.length - Math.max(base, cuts.length ? cuts[cuts.length - 1] : base);
       const ahead = (sending, abort) => sending && (() => sending.then(() => undefined, error => {
         if (abort) invoke("writer.abort", "Writer.abort", 0, 0, [], {prefix: [id]}).catch(() => {});
         throw error;
@@ -26445,16 +26494,17 @@ std::string buildEmbeddedScriptExecutionSource(
           if (args.length >= 1 && args.length <= 2 && (args[1] === undefined || args[1] === null) && !isClosed()
             && (Array.isArray(row) || plain(row) && !own(row, "onProgress"))) {
             try { buffer.push(payloadOf([row])[0]); } catch (error) { return rejected(error); }
-            return buffer.length >= WRITER_ROWS ? send() : resolved(null);
+            return unclaimed() >= WRITER_ROWS ? send() : resolved(null);
           }
           const sending = send();
-          return invoke("writer.addRow", label, 1, 2, args, options({guard, before: ahead(sending), wrap: count(1)}));
+          return invoke("writer.addRow", label, 1, 2, args, options({guard, before: ahead(sending), wrap: count(1), reports: true,
+            setup: record => { record.total = 1; }, failed: error => { watch(error); counted += acceptedOf(error, 1); }}));
         },
         addRows: label => (...args) => {
           const sending = send(), rows = Array.isArray(args[0]) ? args[0].length : 0;
           // A failure of the rows sent ahead was counted by their send (acceptedOf reads a count once).
-          return invoke("writer.addRows", label, 1, 1, args, options({guard, before: ahead(sending), wrap: count(rows),
-            failed: error => { watch(error); counted += acceptedOf(error, rows); }}));
+          return invoke("writer.addRows", label, 1, 1, args, options({guard, before: ahead(sending), wrap: count(rows), reports: true,
+            setup: record => { record.total = rows; }, failed: error => { watch(error); counted += acceptedOf(error, rows); }}));
         },
         close: label => (...args) => {
           if (args.length > 1) return rejected(invalid(label + " takes at most 1 argument(s), got " + args.length));

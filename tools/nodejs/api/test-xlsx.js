@@ -42,14 +42,19 @@ function requiredFor(operation) {
 
 // A host xlsx bridge: an operation client whose events come back in 23-byte fragments. hook.start sees a started operation
 // ({name, input, id, reply}); answering a boolean means it replied itself (false: the operation stays pending). Sheets keep
-// one id per workbook and name, as the host's handle register does.
+// one id per workbook and name, as the host's handle register does. A Writer row send reports its cancel as the host's
+// RuntimeXlsxBridge.reportsCancel (Q104 (b)): its answer and an event begun survive the cancel, and an operation that has not
+// answered answers CANCELLED with acceptedRows 0 unless hook.cancel ({client, id, reply}) answers true.
+const ROW_SENDS = ['writer.addRows', 'writer.addRow'];
 function fixture(hook = {}, create = factory) {
-  let next = 0;
+  let next = 0, events = 0;
   const clients = new Map(), calls = [], sheets = new Map(), names = new Map(), removed = new Set(), staged = new Map();
+  const reporting = new Set(), answered = new Set(), begun = new Set();
   const send = (client, id, type, value) => {
     const queue = clients.get(client); if (!queue) return;
-    const bytes = Buffer.from(JSON.stringify({type, value}));
-    for (let offset = 0; offset < bytes.length; offset += 23) queue.push({id, data: bytes.subarray(offset, offset + 23).toString('base64'), last: offset + 23 >= bytes.length});
+    const bytes = Buffer.from(JSON.stringify({type, value})), event = ++events, final = type === 'resolve' || type === 'reject';
+    if (final) answered.add(id);
+    for (let offset = 0; offset < bytes.length; offset += 23) queue.push({id, data: bytes.subarray(offset, offset + 23).toString('base64'), last: offset + 23 >= bytes.length, event, final});
   };
   const sheetOf = (book, selector) => {
     const name = typeof selector === 'string' ? selector : 'Sheet' + selector, key = book + '/' + name;
@@ -63,14 +68,21 @@ function fixture(hook = {}, create = factory) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
     if (method === 'close') return clients.delete(args[0]);
     assert(clients.has(args[0]), 'closed client');
-    if (method === 'cancel') { const queue = clients.get(args[0]); clients.set(args[0], queue.filter(x => x.id !== args[1])); return true; }
+    if (method === 'cancel') {
+      const [client, id] = args, reads = reporting.has(id);
+      clients.set(client, clients.get(client).filter(x => x.id !== id || reads && (x.final || begun.has(x.event))));
+      const reply = (type, value) => send(client, id, type, value);
+      if (reads && !answered.has(id) && await hook.cancel?.({client, id, reply}) !== true) reply('reject', {code: 'CANCELLED', message: 'XLSX operation cancelled', acceptedRows: 0});
+      return true;
+    }
     if (method === 'poll') {
       if (hook.poll) await hook.poll(args);
       const queued = clients.get(args[0]), found = [];
       for (let i = 0; i < queued.length && found.length < 3;) {
         if (args[1].includes(queued[i].id)) found.push(...queued.splice(i, 1)); else i++;
       }
-      return found;
+      for (const part of found) begun.add(part.event);
+      return found.map(({id, data, last}) => ({id, data, last}));
     }
     if (method === 'stage') {
       // The host's RuntimeOperationClients.stage: pieces join by bytes; start takes the upload once (Q41 (a)).
@@ -87,6 +99,7 @@ function fixture(hook = {}, create = factory) {
     }
     const id = entry.id = 'op-' + ++next;
     entry.input = input;
+    if (ROW_SENDS.includes(name)) reporting.add(id);
     const reply = (type, value) => send(client, id, type, value);
     if (hook.start && typeof await hook.start({client, name, input, id, reply}) === 'boolean') return {id};
     if (name === 'isAvailable') reply('resolve', true);
@@ -550,7 +563,7 @@ test('rows that fail to leave stay counted; a close whose rows fail aborts the w
   assert.equal(f.started('writer.addSheet').length, 0);
 });
 
-test('a failed send puts back only the rows the plugin did not accept, addRows counts what left, a retry repeats no row (Q100 (a))', async () => {
+test('a failed send keeps only the rows the plugin did not accept, addRows counts what left, a retry repeats no row (Q100 (a))', async () => {
   // The host takes the rows of `failing.accept` before it rejects with `failing.error` (its acceptedRows, if any).
   // zh-CN: 宿主先接收 `failing.accept` 行, 再以 `failing.error` (可带 acceptedRows) 拒绝.
   let failing = null;
@@ -606,6 +619,133 @@ test('a failed send puts back only the rows the plugin did not accept, addRows c
   await assert.rejects(lost.addSheet('S'), {code: 'SESSION_CLOSED'});
   await assert.rejects(lost.addRow([2]), {code: 'SESSION_CLOSED', message: 'the writer is closed'});
   assert.equal(lost.rowCount, 1);
+});
+
+test('calls the script did not await keep the order of rows and sheets around a failed send (Q104 (b))', async () => {
+  // The host writes [sheet, row]; a failing send takes `failing.accept` rows first. zh-CN: 宿主按 [工作表, 行] 记录; 失败的发送先接收 `failing.accept` 行.
+  let failing = null, sheet = null;
+  const written = [];
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name === 'writer.addSheet') sheet = input[1];
+    if (name !== 'writer.addRows') return;
+    const rows = input[1];
+    if (!failing) { written.push(...rows.map(row => [sheet, ...row])); return; }
+    written.push(...rows.slice(0, failing.accept).map(row => [sheet, ...row]));
+    reply('reject', failing.error); failing = null; return true;
+  }});
+  const writer = await f.xlsx.createWriter('o.xlsx');
+  failing = {accept: 300, error: {code: 'IO_ERROR', message: 'disk full', acceptedRows: 300}};
+  const answers = [];
+  for (let i = 0; i < 1000; i++) answers.push(writer.addRow(['a', i]));
+  answers.push(writer.addRows([['a', 'x']]), writer.addSheet('B'));
+  for (let i = 0; i < 5; i++) answers.push(writer.addRow(['b', i]));
+  answers.push(writer.close());
+  const settled = await Promise.allSettled(answers);
+  assert.deepEqual(settled.flatMap((x, i) => x.status === 'rejected' ? [i + ':' + x.reason.code] : []), ['999:IO_ERROR'], 'only the send that failed rejects');
+  const expected = [...Array.from({length: 1000}, (_, i) => [null, 'a', i]), [null, 'a', 'x'], ...Array.from({length: 5}, (_, i) => ['B', 'b', i])];
+  assert.deepEqual(written, expected, 'every row once, in order, in the sheet it was added for');
+  assert.deepEqual(f.starts().filter(x => x.startsWith('writer.')), ['writer.addRows', 'writer.addRows', 'writer.addRows', 'writer.addSheet', 'writer.addRows', 'writer.close']);
+  assert.deepEqual(f.started('writer.addRows').map(x => x.input[1].length), [1000, 700, 1, 5]);
+  assert.equal(writer.rowCount, 1006);
+  // Rows a failed send left count toward the next 1000, as in the host's buffer. zh-CN: 失败发送留下的行计入下一个 1000 行, 同宿主缓冲.
+  const next = await f.xlsx.createWriter('n.csv');
+  failing = {accept: 400, error: {code: 'IO_ERROR', message: 'disk full', acceptedRows: 400}};
+  for (let i = 0; i < 999; i++) next.addRow([i]);
+  await assert.rejects(next.addRow([999]), {code: 'IO_ERROR'});
+  for (let i = 1000; i < 1399; i++) next.addRow([i]);
+  assert.equal(f.started('writer.addRows').length, 5, '999 rows wait');
+  await next.addRow([1399]);
+  assert.deepEqual(f.started('writer.addRows')[5].input[1], Array.from({length: 1000}, (_, i) => [400 + i]));
+  assert.equal(next.rowCount, 1400);
+});
+
+test('a cancelled send answers once the host told the rows it took; the calls after it wait, and a retry repeats no row (Q104 (b))', async () => {
+  // `held` sends wait for the test; a cancel answers through `cancelled` with the rows taken. zh-CN: `held` 的发送等待用例作答; 取消经 `cancelled` 带已接收行数作答.
+  let hold = false, delay = 0;
+  const written = [], held = [], cancelled = [];
+  const f = fixture({
+    start: async ({name, input, id, reply}) => {
+      if (name !== 'writer.addRows') return;
+      const rows = input[1];
+      if (delay) { await new Promise(resolve => setTimeout(resolve, delay)); written.push(...rows); reply('resolve', null); return true; }
+      if (!hold) { written.push(...rows); return; }
+      held.push({id, rows, reply}); return false;
+    },
+    cancel: ({id, reply}) => { cancelled.push({id, reply}); return true; }
+  });
+  const writer = await f.xlsx.createWriter('c.csv');
+  hold = true;
+  for (let i = 0; i < 999; i++) writer.addRow([i]);
+  const sending = writer.addRow([999]);
+  await until(() => held.length === 1, 'send');
+  hold = false;
+  const after = writer.addSheet('next');
+  assert.equal(sending.cancel(), true);
+  assert.equal(sending.cancel(), false);
+  await until(() => cancelled.length === 1, 'host cancel');
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(f.starts().filter(x => x.startsWith('writer.')), ['writer.addRows'], 'the next call waits for the answer');
+  // The plugin took 400 rows before the cancel. zh-CN: 插件在取消前接收了 400 行.
+  written.push(...held[0].rows.slice(0, 400));
+  cancelled[0].reply('reject', {code: 'CANCELLED', message: 'XLSX operation cancelled', acceptedRows: 400});
+  const error = await sending.then(() => assert.fail('the send should be cancelled'), error => error);
+  assert(error instanceof f.xlsx.XlsxError);
+  assert.equal(error.code, 'CANCELLED');
+  assert.equal(error.message, 'XLSX operation cancelled');
+  assert.deepEqual(Object.keys(error), ['code']);
+  assert.equal(writer.rowCount, 1000);
+  assert.equal(await after, null);
+  assert.deepEqual(f.started('writer.addRows')[1].input[1], Array.from({length: 600}, (_, i) => [400 + i]));
+  assert.deepEqual(f.starts().filter(x => x.startsWith('writer.')), ['writer.addRows', 'writer.addRows', 'writer.addSheet']);
+  assert.deepEqual(written, Array.from({length: 1000}, (_, i) => [i]), 'every row once, in order');
+  // A send cancelled before its turn never starts; its rows leave with the next. zh-CN: 轮到之前被取消的发送不会开始, 其行随下一次发送送出.
+  hold = true;
+  let last = null;
+  for (let i = 1000; i < 2000; i++) last = writer.addRow([i]);
+  const running = last;
+  await until(() => held.length === 2, 'second send');
+  hold = false;
+  for (let i = 2000; i < 3000; i++) last = writer.addRow([i]);
+  assert.equal(last.cancel(), true);
+  await assert.rejects(last, {code: 'CANCELLED'});
+  written.push(...held[1].rows); held[1].reply('resolve', null);
+  assert.equal(await running, null);
+  assert.equal(writer.rowCount, 3000);
+  await writer.addSheet('more');
+  assert.deepEqual(f.started('writer.addRows')[3].input[1], Array.from({length: 1000}, (_, i) => [2000 + i]));
+  // A cancel the host answers after the plugin took every row counts them all. zh-CN: 宿主在插件接收全部行之后才回应的取消, 全部计入.
+  delay = 20;
+  for (let i = 3000; i < 3999; i++) writer.addRow([i]);
+  const late = writer.addRow([3999]);
+  await until(() => f.started('writer.addRows').length === 5, 'fifth send');
+  assert.equal(late.cancel(), true);
+  await assert.rejects(late, {code: 'CANCELLED'});
+  assert.equal(writer.rowCount, 4000);
+  delay = 0;
+  await writer.close();
+  assert.deepEqual(f.started('writer.addRows').map(x => x.input[1].length), [1000, 600, 1000, 1000, 1000]);
+  assert.deepEqual(written, Array.from({length: 4000}, (_, i) => [i]), 'every row once, in order');
+  assert.equal(writer.rowCount, 4000);
+});
+
+test('a host that never answers a cancelled send is given up after 30 s as if it took no row (Q104 (b))', async () => {
+  const quick = new Function('setTimeout', facade + ';return __autojs6_create_xlsx;')((task, ms) => setTimeout(task, ms === 30000 ? 10 : ms));
+  let hold = true;
+  const written = [];
+  const f = fixture({
+    start: ({name, input}) => { if (name !== 'writer.addRows') return; if (hold) return false; written.push(...input[1]); },
+    cancel: () => true
+  }, quick);
+  const writer = await f.xlsx.createWriter('s.csv');
+  for (let i = 0; i < 999; i++) writer.addRow([i]);
+  const sending = writer.addRow([999]);
+  await until(() => f.started('writer.addRows').length === 1, 'send');
+  hold = false;
+  sending.cancel();
+  await assert.rejects(sending, {code: 'CANCELLED'});
+  assert.equal(writer.rowCount, 1000);
+  await writer.close();
+  assert.deepEqual(written, Array.from({length: 1000}, (_, i) => [i]));
 });
 
 test('view answers a SheetViewSession: buffered select events, update / select / state / close, the close event ends it', async () => {
