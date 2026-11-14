@@ -29,7 +29,7 @@ const MODULE_WRITES = ['write', 'writeAll', 'append', 'convert', 'toCsv', 'merge
 const pairs = list => list.flatMap(([name]) => [name, name + 'Async']);
 const EXPORTS = ['XlsxError', ...MODULE.flatMap(([name]) => name === 'isAvailable' ? [name] : [name, name + 'Async'])];
 const WORKBOOK_MEMBERS = ['format', 'mode', 'isClosed', ...pairs(WORKBOOK), 'properties', 'close', 'closeAsync', 'toString'];
-const SHEET_MEMBERS = ['name', ...pairs(SHEET), 'eachRow', 'eachRowAsync', 'properties', 'toString'];
+const SHEET_MEMBERS = ['name', 'index', 'rows', 'cols', 'dimension', ...pairs(SHEET), 'eachRow', 'eachRowAsync', 'properties', 'toString'];
 const WRITER_MEMBERS = ['format', 'rowCount', ...pairs(WRITER), 'toString'];
 const SESSION_MEMBERS = ['isClosed', 'reason', 'addListener', 'on', 'once', 'removeListener', 'off', 'removeAllListeners', 'listenerCount',
   'update', 'select', 'state', 'close', 'toString'];
@@ -212,6 +212,7 @@ test('each call declares the capabilities of XlsxScriptCapabilities.requiredFor'
   }
   assert.deepEqual(await declared(sheet.eachRow(() => {}), 'sheet.eachRow'), ['files']);
   assert.deepEqual(await declared(sheet.properties(), 'sheet.properties'), ['files']);
+  assert.deepEqual(await declared(sheet.rows, 'sheet.properties'), ['files']);
   assert.deepEqual(await declared(book.properties(), 'workbook.properties'), ['files']);
   await book.close();
   assert.deepEqual(f.started('workbook.close')[0].options.permissions, ['files']);
@@ -350,6 +351,45 @@ test('open answers a frozen Workbook whose sheet / addSheet / copySheet answer S
   await assert.rejects(book.infoAsync(), error => error instanceof f.xlsx.XlsxError && error.code === 'SESSION_CLOSED' && error.message === 'the workbook is closed');
   await assert.rejects(sheet.read(), {code: 'SESSION_CLOSED', message: 'the workbook is closed'});
   assert.equal(f.calls.filter((x, i) => i >= before && x.method === 'start').length, 0);
+});
+
+test('index / rows / cols / dimension answer the live figure as a Promise on every read, after the calls before them (Q110 (b))', async () => {
+  let rows = 10;
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name === 'sheet.append') { rows += input[1].length; reply('resolve', null); return true; }
+    if (name === 'sheet.properties') { reply('resolve', {name: 'Data', index: 2, rows, cols: 3, dimension: 'A1:C' + rows}); return true; }
+  }});
+  const book = await f.xlsx.create();
+  const sheet = await book.sheet('Data');
+  const reads = () => f.started('sheet.properties').length;
+  const reading = sheet.rows;
+  assert(reading instanceof Promise);
+  assert.equal(typeof reading.cancel, 'function');
+  assert.equal(await reading, 10);
+  assert.deepEqual([await sheet.index, await sheet.cols, await sheet.dimension], [2, 3, 'A1:C10']);
+  assert.equal(reads(), 4, 'each read asks the plugin');
+  assert.deepEqual(Object.getOwnPropertyDescriptor(sheet, 'rows').set, undefined);
+  // Not awaited, the append still comes first: the reads after it answer the new figures.
+  const appending = sheet.append([[1], [2]]);
+  const after = sheet.rows, dimension = sheet.dimension;
+  assert.equal(await after, 12);
+  assert.equal(await dimension, 'A1:C12');
+  assert.equal(await appending, null);
+  assert.deepEqual(f.started('sheet.properties').map(x => x.args[2]).at(-1), [f.started('sheet.append')[0].args[2][0]]);
+  // A read nobody awaits does not end the script; an awaited one rejects as the other calls of a closed workbook.
+  await book.close();
+  const unhandled = [], listen = reason => unhandled.push(reason);
+  process.on('unhandledRejection', listen);
+  try {
+    void sheet.cols;
+    assert.equal(JSON.stringify(sheet), JSON.stringify({name: 'Data', index: {}, rows: {}, cols: {}, dimension: {}}));
+    await tick();
+  } finally {
+    process.off('unhandledRejection', listen);
+  }
+  assert.deepEqual(unhandled, []);
+  await assert.rejects(sheet.index, {code: 'SESSION_CLOSED', message: 'the workbook is closed'});
+  assert.equal(reads(), 6, 'a closed workbook asks nothing');
 });
 
 test('the calls on one workbook and its sheets reach the host in the script order; other calls do not wait', async () => {

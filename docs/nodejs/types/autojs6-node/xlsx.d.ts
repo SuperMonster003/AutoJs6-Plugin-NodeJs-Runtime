@@ -644,9 +644,17 @@ declare module "xlsx" {
         | ValidationBase & { type: 'any' }
         | ValidationBase & { type: 'unknown', readonly description: string };
 
-    /** `name` follows renames; the other figures come from `properties()`. */
+    /** `name` follows renames; `properties()` answers every live figure at once. */
     interface Sheet {
         readonly name: string;
+        /**
+         * As the Rhino live properties, each read of `index` / `rows` / `cols` / `dimension` asks the plugin again after the
+         * calls before it; in Node.js and Bun the read answers a Promise of the figure.
+         */
+        readonly index: XlsxPromise<number>;
+        readonly rows: XlsxPromise<number>;
+        readonly cols: XlsxPromise<number>;
+        readonly dimension: XlsxPromise<string | null>;
         read(options?: SheetReadOptions | null): XlsxPromise<any[]>;
         readAsync(options?: SheetReadOptions | null): XlsxPromise<any[]>;
         cell(ref: string, options?: { cells?: boolean, formatted?: boolean } | null): XlsxPromise<CellValue | CellDetail>;

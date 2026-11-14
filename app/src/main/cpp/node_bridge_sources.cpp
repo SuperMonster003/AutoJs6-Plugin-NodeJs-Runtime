@@ -26399,13 +26399,16 @@ std::string buildEmbeddedScriptExecutionSource(
       return objects.get(id).object;
     }
     // Sheet: `sheet.<name>` operations of its id; `name` follows renames, `properties()` answers the live `{ name, index,
-    // rows, cols, dimension }`.
+    // rows, cols, dimension }`. As Rhino's live getters (Q110 (b)), each read of `index` / `rows` / `cols` / `dimension`
+    // asks the plugin again, after the calls before it, and answers a Promise of that figure; a read nobody awaits does
+    // not end the script with an unhandled rejection.
     const SHEET = [["read", 0, 1], ["cell", 1, 3], ["set", 2, 2], ["setRows", 2, 3], ["append", 1, 1], ["insertRows", 1, 2],
       ["deleteRows", 1, 2], ["insertColumns", 1, 2], ["deleteColumns", 1, 2], ["clear", 0, 1], ["setStyle", 2, 2],
       ["setColumnWidth", 2, 2], ["setRowHeight", 2, 2], ["merge", 1, 1], ["unmerge", 1, 1], ["merges", 0, 0], ["freeze", 1, 2],
       ["autoFilter", 1, 1], ["setHyperlink", 2, 3], ["setComment", 2, 3], ["addImage", 2, 2], ["addConditionalFormat", 2, 2],
       ["conditionalFormats", 0, 0], ["addValidation", 2, 2], ["validations", 0, 0], ["clearRules", 1, 1], ["find", 1, 2],
       ["sort", 1, 2]];
+    const SHEET_LIVE = ["index", "rows", "cols", "dimension"];
     function sheetOf(reference, owner) {
       const known = objects.get(reference.id);
       if (known) { known.update(reference); return known.object; }
@@ -26414,6 +26417,13 @@ std::string buildEmbeddedScriptExecutionSource(
       const options = extra => Object.assign({prefix: [id], owner, guard: owner.guard}, extra);
       const sheet = {};
       Object.defineProperty(sheet, "name", {get: () => state.name, enumerable: true});
+      for (const key of SHEET_LIVE) {
+        Object.defineProperty(sheet, key, {enumerable: true, get: () => {
+          const reading = invoke("sheet.properties", "Sheet." + key, 0, 0, [], options({wrap: value => plain(update(value)) ? value[key] : undefined}));
+          reading.catch(() => {});
+          return reading;
+        }});
+      }
       for (const [name, min, max] of SHEET) {
         for (const suffix of SUFFIXES) {
           sheet[name + suffix] = named(name + suffix, (...args) => invoke("sheet." + name, "Sheet." + name + suffix, min, max, args, options()));
