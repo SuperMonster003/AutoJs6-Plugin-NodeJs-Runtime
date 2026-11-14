@@ -26542,41 +26542,54 @@ std::string buildEmbeddedScriptExecutionSource(
     // listener. `close()` leaves the viewer to the user without a `close` event, `close({ finish: true })` finishes it and
     // the `close` event (reason `finished`) follows; other reasons are `closed`, `replaced`, `timeout`, `overflow` (a
     // backlog the script did not drain) and `error` (the bridge failed).
+    // The listener members follow Rhino's EventEmitter (3-Tally Sheet Q111 (b)): emit calls a snapshot of the listeners
+    // and answers whether there was one, a once listener leaves before it is called; emitSticky keeps its arguments for the
+    // later on / addListener / once (called at once, a once listener is then not added; the prepend forms skip them); at
+    // most getMaxListeners() listeners of a name (10, 0 for no limit); newListener / removeListener events; a name stays
+    // in eventNames() until removeAllListeners; getTimer() is null as Rhino's session has no timer.
     function viewSession(record, descriptor) {
-      const id = descriptor.id, listeners = new Map(), buffered = new Map();
-      const state = record.view = {closed: false, reason: null, emit};
+      const id = descriptor.id, table = new Map(), sticky = new Map(), buffered = new Map();
+      let max = 10;
+      const state = record.view = {closed: false, reason: null, emit: deliver};
       const owner = {chain: Promise.resolve(), epoch: record.epoch, noun: "viewer session"};
       const session = {};
-      function emit(name, value) {
-        const list = listeners.get(name);
-        if (!list || !list.length) {
-          const queue = buffered.get(name) || [];
-          queue.push(value); if (queue.length > 32) queue.shift();
-          buffered.set(name, queue);
-          return;
+      const list = name => { const key = String(name); if (!table.has(key)) table.set(key, []); return table.get(key); };
+      function each(name, call) {
+        const items = table.get(String(name));
+        if (!items || !items.length) return false;
+        for (const item of items.slice()) {
+          if (item.once) {
+            const index = items.indexOf(item);
+            if (index < 0) continue;
+            items.splice(index, 1);
+          }
+          call(item.listener);
         }
-        for (const entry of [...list]) {
-          if (entry.once) drop(name, entry);
-          // Off the poll: a throw of a listener is the script's uncaught error.
-          try { entry.listener.call(session, value); } catch (error) { setTimeout(() => { throw error; }, 0); }
-        }
+        return true;
       }
-      function drop(name, entry) {
-        const list = listeners.get(name); if (!list) return;
-        const index = list.indexOf(entry); if (index >= 0) list.splice(index, 1);
-        if (!list.length) listeners.delete(name);
+      // The viewer's events. Off the poll a throw of a listener is the script's uncaught error.
+      function deliver(name, value) {
+        if (each(name, listener => { try { listener.call(session, value); } catch (error) { setTimeout(() => { throw error; }, 0); } })) return;
+        const queue = buffered.get(name) || [];
+        queue.push(value); if (queue.length > 32) queue.shift();
+        buffered.set(name, queue);
       }
-      function add(name, listener, once) {
+      function add(name, listener, once, prepend) {
         if (typeof listener !== "function") throw new TypeError("SheetViewSession listener must be a function, got " + brief(listener));
-        const key = String(name), list = listeners.get(key) || [];
-        list.push({listener, once}); listeners.set(key, list);
+        const key = String(name), items = list(key), args = prepend ? undefined : sticky.get(key);
+        if (args) listener.apply(session, args);
+        if (!args || !once) {
+          if (max !== 0 && items.length >= max) throw new RangeError("Max listeners exceeded: " + max + ".");
+          items[prepend ? "unshift" : "push"]({listener, once});
+        }
+        session.emit("newListener", key, listener);
         const queued = buffered.get(key);
-        if (queued?.length) { buffered.delete(key); queueMicrotask(() => { for (const value of queued) emit(key, value); }); }
+        if (queued?.length) { buffered.delete(key); queueMicrotask(() => { for (const value of queued) deliver(key, value); }); }
         return session;
       }
       function remove(name, listener) {
-        const key = String(name), entry = listeners.get(key)?.find(item => item.listener === listener);
-        if (entry) drop(key, entry);
+        const key = String(name), items = table.get(key), index = items ? items.findIndex(item => item.listener === listener) : -1;
+        if (index >= 0) { items.splice(index, 1); session.emit("removeListener", key, listener); }
         return session;
       }
       const guard = () => { if (state.closed) throw closed("viewer session"); };
@@ -26586,14 +26599,31 @@ std::string buildEmbeddedScriptExecutionSource(
         isClosed: {get: () => state.closed, enumerable: true},
         reason: {get: () => state.reason, enumerable: true}
       });
-      session.on = session.addListener = named("on", (name, listener) => add(name, listener, false));
-      session.once = named("once", (name, listener) => add(name, listener, true));
+      session.on = session.addListener = named("on", (name, listener) => add(name, listener, false, false));
+      session.once = named("once", (name, listener) => add(name, listener, true, false));
+      session.prependListener = named("prependListener", (name, listener) => add(name, listener, false, true));
+      session.prependOnceListener = named("prependOnceListener", (name, listener) => add(name, listener, true, true));
       session.off = session.removeListener = named("off", (name, listener) => remove(name, listener));
       session.removeAllListeners = named("removeAllListeners", name => {
-        if (name === undefined) listeners.clear(); else listeners.delete(String(name));
+        const key = name === undefined ? undefined : String(name);
+        const entries = key === undefined ? [...table] : table.has(key) ? [[key, table.get(key)]] : [];
+        if (key !== undefined) table.delete(key);
+        for (const [event, items] of entries) for (const item of items) session.emit("removeListener", event, item.listener);
+        if (key === undefined) table.clear();
         return session;
       });
-      session.listenerCount = named("listenerCount", name => listeners.get(String(name))?.length || 0);
+      session.emit = named("emit", (name, ...args) => each(name, listener => listener.apply(session, args)));
+      session.emitSticky = named("emitSticky", (name, ...args) => {
+        const result = session.emit(name, ...args);
+        sticky.set(String(name), args);
+        return result;
+      });
+      session.eventNames = named("eventNames", () => [...table.keys()]);
+      session.listenerCount = named("listenerCount", name => table.get(String(name))?.length || 0);
+      session.listeners = named("listeners", name => list(name).map(item => item.listener));
+      session.getMaxListeners = named("getMaxListeners", () => max);
+      session.setMaxListeners = named("setMaxListeners", value => { max = Math.trunc(Number(value)) || 0; return session; });
+      session.getTimer = named("getTimer", () => null);
       session.update = named("update", (...args) => invoke("view.update", "SheetViewSession.update", 1, 1, args, options({guard, wrap: () => session})));
       session.select = named("select", (...args) => invoke("view.select", "SheetViewSession.select", 1, 1, args, options({guard, wrap: () => session})));
       session.state = named("state", (...args) => invoke("view.state", "SheetViewSession.state", 0, 0, args, options({guard})));

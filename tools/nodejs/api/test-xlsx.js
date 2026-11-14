@@ -31,7 +31,8 @@ const EXPORTS = ['XlsxError', ...MODULE.flatMap(([name]) => name === 'isAvailabl
 const WORKBOOK_MEMBERS = ['format', 'mode', 'isClosed', ...pairs(WORKBOOK), 'properties', 'close', 'closeAsync', 'toString'];
 const SHEET_MEMBERS = ['name', 'index', 'rows', 'cols', 'dimension', ...pairs(SHEET), 'eachRow', 'eachRowAsync', 'properties', 'toString'];
 const WRITER_MEMBERS = ['format', 'rowCount', ...pairs(WRITER), 'toString'];
-const SESSION_MEMBERS = ['isClosed', 'reason', 'addListener', 'on', 'once', 'removeListener', 'off', 'removeAllListeners', 'listenerCount',
+const SESSION_MEMBERS = ['isClosed', 'reason', 'addListener', 'on', 'once', 'prependListener', 'prependOnceListener', 'removeListener', 'off',
+  'removeAllListeners', 'emit', 'emitSticky', 'eventNames', 'listenerCount', 'listeners', 'getMaxListeners', 'setMaxListeners', 'getTimer',
   'update', 'select', 'state', 'close', 'toString'];
 function requiredFor(operation) {
   const [owner, name] = operation.includes('.') ? operation.split('.') : ['xlsx', operation];
@@ -840,6 +841,92 @@ test('view answers a SheetViewSession: buffered select events, update / select /
   await assert.rejects(session.state(), {code: 'SESSION_CLOSED'});
   assert.equal(await session.close(), session);
   assert.equal(f.started('view.close').length, 1, 'closing a closed session does nothing');
+});
+
+test('the listener members of SheetViewSession follow Rhino EventEmitter: order, prepend, sticky, limit, newListener / removeListener (Q111 (b))', async () => {
+  const f = fixture();
+  const session = await f.xlsx.view('a.xlsx');
+  const view = f.started('view')[0];
+  const calls = [], added = [], removed = [];
+  const a = function (...args) { calls.push(['a', this === session, ...args]); };
+  const b = (...args) => calls.push(['b', ...args]);
+  const c = (...args) => calls.push(['c', ...args]);
+  const onAdded = (name, listener) => added.push([name, listener]);
+  const onRemoved = (name, listener) => removed.push([name, listener]);
+  session.on('newListener', onAdded);
+  session.on('removeListener', onRemoved);
+  // Order: the prepend forms go first, a once listener leaves before it is called.
+  assert.equal(session.on('custom', a), session);
+  assert.equal(session.prependListener('custom', b), session);
+  assert.equal(session.prependOnceListener('custom', c), session);
+  assert.deepEqual(session.listeners('custom'), [c, b, a]);
+  assert.equal(session.emit('custom', 1, 2), true);
+  assert.deepEqual(calls, [['c', 1, 2], ['b', 1, 2], ['a', true, 1, 2]]);
+  assert.deepEqual(session.listeners('custom'), [b, a]);
+  assert.equal(session.emit('nobody', 1), false);
+  // A snapshot: a listener added during the emit waits for the next one; a once listener an earlier one removed is skipped.
+  const race = [], later = () => race.push('later'), joined = () => race.push('joined');
+  session.on('race', () => { race.push('first'); session.off('race', later); session.on('race', joined); });
+  session.once('race', later);
+  session.emit('race');
+  assert.deepEqual(race, ['first']);
+  // Sticky arguments: on / addListener / once call the listener at once (once then adds nothing), the prepend forms do not.
+  calls.length = 0;
+  assert.equal(session.emitSticky('ready', 'x'), false);
+  session.addListener('ready', a);
+  session.once('ready', b);
+  session.prependListener('ready', c);
+  assert.deepEqual(calls, [['a', true, 'x'], ['b', 'x']]);
+  assert.deepEqual(session.listeners('ready'), [c, a]);
+  assert.equal(session.emitSticky('ready', 'y'), true);
+  assert.deepEqual(calls.slice(2), [['c', 'y'], ['a', true, 'y']]);
+  session.on('ready', b);
+  assert.deepEqual(calls.at(-1), ['b', 'y'], 'the last sticky arguments');
+  // newListener follows every add, the once that took the sticky arguments too.
+  assert.deepEqual(added.slice(0, 11).map(([name]) => name),
+    ['newListener', 'removeListener', 'custom', 'custom', 'custom', 'race', 'race', 'race', 'ready', 'ready', 'ready']);
+  assert.equal(added[9][1], b);
+  // removeListener only for a listener that was there; a name stays in eventNames() until removeAllListeners (listeners() adds one).
+  removed.length = 0;
+  session.off('custom', b); session.removeListener('custom', a); session.off('custom', a);
+  assert.deepEqual(removed, [['custom', b], ['custom', a]]);
+  session.listeners('touched');
+  assert.deepEqual(session.eventNames(), ['newListener', 'removeListener', 'custom', 'race', 'ready', 'touched']);
+  removed.length = 0;
+  session.removeAllListeners('ready');
+  assert.deepEqual(removed, [['ready', c], ['ready', a], ['ready', b]]);
+  assert.deepEqual(session.eventNames(), ['newListener', 'removeListener', 'custom', 'race', 'touched']);
+  // At most getMaxListeners() listeners of a name, 0 for no limit.
+  assert.equal(session.getMaxListeners(), 10);
+  assert.equal(session.setMaxListeners(2), session);
+  session.on('many', a); session.on('many', b);
+  assert.throws(() => session.on('many', c), {name: 'RangeError', message: 'Max listeners exceeded: 2.'});
+  assert.throws(() => session.prependOnceListener('many', c), {name: 'RangeError'});
+  session.setMaxListeners(0);
+  session.on('many', c);
+  assert.equal(session.listenerCount('many'), 3);
+  assert.equal(session.getTimer(), null);
+  // removeAllListeners() reports each listener, its own removeListener listener too, then forgets every name.
+  removed.length = 0;
+  session.removeAllListeners();
+  assert.deepEqual(session.eventNames(), []);
+  assert.deepEqual(removed.map(([name]) => name), ['newListener', 'removeListener', 'race', 'race', 'many', 'many', 'many']);
+  // The viewer's events reach the listeners in the same order; a script emit does not wait for a listener, and its listener's
+  // throw reaches the caller as in Rhino.
+  const order = [];
+  session.on('select', event => order.push('on:' + event.row));
+  session.prependListener('select', event => order.push('prepend:' + event.row));
+  f.send(view.args[0], view.id, 'event', {type: 'select', sheet: 'S', row: 5, col: 1, values: []});
+  await until(() => order.length === 2, 'select');
+  assert.deepEqual(order, ['prepend:5', 'on:5']);
+  session.removeAllListeners('select');
+  assert.equal(session.emit('select', {row: 6}), false);
+  session.on('select', event => order.push('late:' + event.row));
+  await tick();
+  assert.deepEqual(order, ['prepend:5', 'on:5']);
+  session.on('boom', () => { throw new Error('boom'); });
+  assert.throws(() => session.emit('boom'), {message: 'boom'});
+  await session.close();
 });
 
 test('the batch 5 keys reach the host as given and a viewer taken over ends with reason replaced (3-Tally Q30 (b), Q31 (c), Q35 (a), Q36 (b))', async () => {
