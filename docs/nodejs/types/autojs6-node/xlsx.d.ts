@@ -737,6 +737,9 @@ declare module "xlsx" {
      * Rows of `addRow` without options leave in chunks of 1000; `rowCount` counts the rows added so far (header rows not
      * counted). A call that fails keeps the rows the plugin did not take: the next call sends them first, and `rowCount`
      * counts them once (a host without that count keeps every row of the failed call). Wait for a call before retrying it.
+     * Calls not awaited keep the script order: after a failed or cancelled send the later calls wait for the host to tell
+     * the rows it took. A cancelled send rejects with CANCELLED once the host answered; the rows the plugin took before
+     * the cancel stay counted and are not sent again (a host without that count is given up after 30 s as if it took none).
      * After `close()` (whether it succeeds or not) or `abort()`, every call but `abort()` rejects with SESSION_CLOSED and
      * `rowCount` stays. A csv / tsv target has one sheet.
      */
