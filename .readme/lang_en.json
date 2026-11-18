@@ -67,5 +67,51 @@
   "h3_links": "Links",
   "text_link_autojs6_docs": "AutoJs6 documentation",
   "text_link_nodejs_official": "Node.js official project",
-  "text_link_runtime_build_plan": "Node.js runtime build plan"
+  "text_link_runtime_build_plan": "Node.js runtime build plan",
+  "instruction_p_what": "AutoJs6 Node.js Runtime provides a Node.js 26 runtime for AutoJs6: scripts that start with `\"nodejs\";` and Node.js projects run in this plugin and can use Node.js built-in modules, npm packages and the scripting capabilities of AutoJs6. It also provides `node`, `npm` and related commands to the AutoJs6 terminal.",
+  "instruction_h3_start": "Getting started",
+  "instruction_start_steps": [
+    "Make sure this plugin is enabled in the AutoJs6 Plugin Center.",
+    "Create a script in AutoJs6, write `\"nodejs\";` on the first line, write the rest as Node.js code, then run it.",
+    "To read or write shared storage (such as `/sdcard`), grant this plugin the storage permission in the system settings (all files access on Android 11 and later)."
+  ],
+  "instruction_h3_features": "Main features",
+  "instruction_features": [
+    "**Node.js 26**: built-in modules, CommonJS and ESM, Worker, `Temporal` and more behave as in desktop Node.js, and `Intl` has the full locale data.",
+    "**npm packages**: pure JavaScript npm packages work directly, and native addons (`.node`) built for Android can be loaded too.",
+    "**AutoJs6 modules**: use the console window, files, images, ui, toast and other AutoJs6 modules through `require()`; their methods return Promises.",
+    "**AutoJs6 terminal**: run `node`, `npm`, `npx`, `corepack`, `yarn` and `pnpm` in the AutoJs6 terminal.",
+    "**Runtime settings**: open this plugin's settings page from the AutoJs6 Plugin Center (\"Open plugin settings\") to adjust \"Parallel execution slots\" (1 - 8, 2 by default) and \"Queue limit\" (unlimited by default)."
+  ],
+  "instruction_h3_script": "Using it in scripts",
+  "instruction_p_script": "The `\"nodejs\";` on the first line makes this plugin run the script; the rest is the same as desktop Node.js:",
+  "instruction_p_script_host": "Methods of AutoJs6 modules return Promises and need `await` (showing the console window needs the floating window permission of AutoJs6):",
+  "instruction_script_notes": [
+    "`.cjs` and `.mjs` files, and projects whose `type` is `\"node\"` in `project.json`, also run in this plugin.",
+    "When a project declares capabilities in `node.permissions` of `project.json`, it must list every AutoJs6 capability the script uses (such as `files` and `ui`).",
+    "Scripts have no time limit by default and can be stopped at any time; a project can set one in milliseconds with `node.timeoutMs`."
+  ],
+  "instruction_h3_requirements": "Requirements",
+  "instruction_requirements": [
+    "Android 7.0 or later and AutoJs6 6.8.0 or later; arm64-v8a, armeabi-v7a and x86_64 devices are supported.",
+    "Modules such as camera, pdf, xlsx and video need AutoJs6 6.8.1 or later, and some also need the plugin that provides the feature.",
+    "Reading or writing shared storage needs the storage permission for this plugin (all files access on Android 11 and later). The permission belongs to this plugin and is independent of the grants of AutoJs6.",
+    "On Android 17 and later, allow nearby devices for this plugin in the \"Local network access\" prompt before enabling it."
+  ],
+  "instruction_h3_faq": "FAQ",
+  "instruction_faq": [
+    {
+      "q": "Why a script does not run in Node.js",
+      "a": "The first statement of the script must be `\"nodejs\";`, or the file must end with `.cjs` or `.mjs`. A plain `.js` file without that line runs in the Rhino engine built into AutoJs6."
+    },
+    {
+      "q": "Why EACCES occurs when reading or writing files",
+      "a": "This plugin has no access to shared storage. Grant AutoJs6 Node.js Runtime all files access in the system settings and run the script again; files that the script creates itself in public folders such as `Download` and `Documents` do not need it."
+    },
+    {
+      "q": "Why scripts wait when several run at once",
+      "a": "The number of Node.js scripts running at the same time is limited by \"Parallel execution slots\" (2 by default), and further scripts wait in the queue. It can be adjusted on this plugin's settings page."
+    }
+  ],
+  "instruction_p_more": "See [AutoJs6 documentation > Runtime APIs]({{ docs_autojs6_url }}/#/runtimeApis) for the AutoJs6 modules available to Node.js scripts, [Project Config]({{ docs_autojs6_url }}/#/projectConfig) for project settings, and the [project homepage]({{ repo_url }}) for more information."
 }
