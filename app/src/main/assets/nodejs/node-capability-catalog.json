@@ -4196,7 +4196,7 @@
         "requiredCapabilities": [
           "files"
         ],
-        "notes": "Per operation, as Rhino's pdf module (PdfScriptCapabilities.requiredFor): reading needs files; writing methods, renderToFile, extractImages, save and render without encoding 'base64' also need files.write; text with ocr true or 'always' also needs ocr; view and viewer sessions need files and ui."
+        "notes": "Per operation, as Rhino's pdf module (PdfScriptCapabilities.requiredFor): reading needs files; writing methods (including fillForm, watermark, stamp, addTextLayer, compress, setInfo, setOutline and makeSearchable of contract version 2, 3-Paper PDF 1.1.0), renderToFile, extractImages, save and render without encoding 'base64' also need files.write; text with ocr true or 'always' and makeSearchable also need ocr; view and viewer sessions need files and ui."
       },
       {
         "module": "pdf",

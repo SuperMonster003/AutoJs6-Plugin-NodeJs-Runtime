@@ -25635,7 +25635,11 @@ std::string buildEmbeddedScriptExecutionSource(
   // `options.signal` (an AbortSignal, Q55 (B)) stays here too: its abort is the call's `cancel()`, a signal aborted
   // already rejects at once, both with `CANCELLED` and the abort's reason as `cause`. `options.timeoutMs` (Q93 C) is
   // `signal: AbortSignal.timeout(timeoutMs)` beside it, whichever comes first cancels: `CANCELLED` with the `TimeoutError`
-  // DOMException of AbortSignal.timeout as `cause`. Viewer session methods leave both alone.
+  // DOMException of AbortSignal.timeout as `cause`. Viewer session methods leave both alone. The methods of contract
+  // version 2 (3-Paper PDF 1.1.0, P6.10: `forms`, `fillForm`, `watermark`, `stamp`, `addTextLayer`, `compress`,
+  // `setInfo`, `setOutline`, `makeSearchable`) are members of `pdf` and of PdfDocument like the others; a plugin that
+  // negotiated version 1 rejects them with `UNSUPPORTED` and the upgrade hint, and `makeSearchable` also declares `ocr`.
+  // The `values` of `fillForm` name form fields, so a field called `signal` or `timeoutMs` stays a field there.
   function __autojs6_create_pdf(call) {
     let opening = null, generation = 0, pumping = false, wake = null;
     const records = new Map();
@@ -25667,17 +25671,25 @@ std::string buildEmbeddedScriptExecutionSource(
     const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
     // Rhino's capabilities of a call (host PdfScriptCapabilities.requiredFor and RuntimePdfBridge.capabilities): files for
     // all, files.write for the writing methods and a `render` without `encoding: 'base64'`, ui for the viewer, ocr for a
-    // `text` whose `ocr` is true or 'always'.
+    // `text` whose `ocr` is true or 'always' and for `makeSearchable` (D63).
     const WRITES = new Set(["renderToFile", "extractImages", "merge", "split", "extract", "delete", "reorder", "rotate",
-      "fromImages", "fromText", "fromHtml", "encrypt", "decrypt", "save"]);
+      "fromImages", "fromText", "fromHtml", "encrypt", "decrypt", "save",
+      "fillForm", "watermark", "stamp", "addTextLayer", "compress", "setInfo", "setOutline", "makeSearchable"]);
     function permissions(operation, payload) {
       if (operation === "view" || operation.startsWith("view.")) return ["files", "ui"];
       const name = operation.slice(operation.indexOf(".") + 1);
       const options = name === "text" ? payload[1] : name === "render" ? payload[2] : undefined;
       const result = ["files"];
       if (WRITES.has(name) || name === "render" && !(plain(options) && options.encoding === "base64")) result.push("files.write");
-      if (name === "text" && plain(options) && (options.ocr === true || options.ocr === "always")) result.push("ocr");
+      if (name === "text" && plain(options) && (options.ocr === true || options.ocr === "always") || name === "makeSearchable") result.push("ocr");
       return result;
+    }
+    // The argument of `fillForm` that holds `values` (after the path and an optional output, as the host reads them), or -1.
+    function valuesAt(operation, args) {
+      const output = value => typeof value === "string" || value === null || value === undefined;
+      if (operation === "fillForm") return output(args[1]) ? 2 : 1;
+      if (operation === "document.fillForm") return output(args[0]) ? 1 : 0;
+      return -1;
     }
     // Rhino's PdfCalls.onProgress: the last options object with an `onProgress` that is not null or undefined.
     function onProgressOf(args) {
@@ -25689,11 +25701,11 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       return callback;
     }
-    // The same rule for `options.signal`, which must look like an AbortSignal.
-    function signalOf(args) {
+    // The same rule for `options.signal`, which must look like an AbortSignal; `skip` is the `values` of `fillForm`.
+    function signalOf(args, skip = -1) {
       let signal = null;
-      for (const value of args) {
-        if (!plain(value) || value.signal === undefined || value.signal === null) continue;
+      for (const [index, value] of args.entries()) {
+        if (index === skip || !plain(value) || value.signal === undefined || value.signal === null) continue;
         const candidate = value.signal;
         if (typeof candidate !== "object" || typeof candidate.aborted !== "boolean" || typeof candidate.addEventListener !== "function"
           || typeof candidate.removeEventListener !== "function") throw invalid("'options.signal' must be an AbortSignal, got " + brief(candidate));
@@ -25704,10 +25716,10 @@ std::string buildEmbeddedScriptExecutionSource(
     // The same rule for `options.timeoutMs`: a positive finite number of milliseconds up to setTimeout's ceiling, a
     // fraction rounded up (board Q113).
     const MAX_TIMEOUT_MS = 2147483647;
-    function timeoutOf(args) {
+    function timeoutOf(args, skip = -1) {
       let timeout = null;
-      for (const value of args) {
-        if (!plain(value) || value.timeoutMs === undefined || value.timeoutMs === null) continue;
+      for (const [index, value] of args.entries()) {
+        if (index === skip || !plain(value) || value.timeoutMs === undefined || value.timeoutMs === null) continue;
         const ms = value.timeoutMs;
         if (typeof ms !== "number" || !(ms > 0 && ms <= MAX_TIMEOUT_MS)) {
           throw invalid("'options.timeoutMs' must be a positive number of milliseconds up to " + MAX_TIMEOUT_MS + ", got " + brief(ms));
@@ -25722,12 +25734,12 @@ std::string buildEmbeddedScriptExecutionSource(
       : Object.assign(new Error("The operation was aborted due to timeout"), {name: "TimeoutError"});
     // Rhino's PdfCalls.json for each argument; functions inside options (onProgress), `signal` and `timeoutMs` stay here.
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-    function payloadOf(args) {
+    function payloadOf(args, skip = -1) {
       const list = [...args];
       while (list.length && list[list.length - 1] === undefined) list.pop();
-      return list.map(value => {
+      return list.map((value, index) => {
         if (value === undefined || value === null) return null;
-        if (plain(value) && (own(value, "signal") || own(value, "timeoutMs"))) { const {signal, timeoutMs, ...rest} = value; value = rest; }
+        if (index !== skip && plain(value) && (own(value, "signal") || own(value, "timeoutMs"))) { const {signal, timeoutMs, ...rest} = value; value = rest; }
         let text;
         try { text = JSON.stringify(value); } catch (error) { throw invalid("argument must be JSON-compatible: " + (error?.message ?? error)); }
         if (text === undefined) throw invalid("argument must be JSON-compatible, got " + brief(value));
@@ -25824,8 +25836,8 @@ std::string buildEmbeddedScriptExecutionSource(
       guard?.();
       record.callback = onProgressOf(args);
       // PdfViewSession.close answers no cancel() (Q54), so it leaves a signal and a timeout alone.
-      const viewer = record.operation.startsWith("view.");
-      const signal = viewer ? null : signalOf(args), timeout = viewer ? null : timeoutOf(args);
+      const viewer = record.operation.startsWith("view."), values = valuesAt(record.operation, args);
+      const signal = viewer ? null : signalOf(args, values), timeout = viewer ? null : timeoutOf(args, values);
       if (signal?.aborted) throw new PdfError("PDF operation cancelled", "CANCELLED", signal.reason);
       const detach = [];
       if (signal) {
@@ -25838,7 +25850,7 @@ std::string buildEmbeddedScriptExecutionSource(
         detach.push(() => clearTimeout(timer));
       }
       if (detach.length) record.release = () => { for (const undo of detach) undo(); };
-      const payload = prefix.concat(payloadOf(args));
+      const payload = prefix.concat(payloadOf(args, values));
       const epoch = record.epoch = generation;
       record.client = await client();
       if (record.settled) return;
@@ -25866,7 +25878,9 @@ std::string buildEmbeddedScriptExecutionSource(
     const named = (name, fn) => Object.defineProperty(fn, "name", {value: name, configurable: true});
     // PdfDocument: Rhino's methods over `document.<name>` operations of the id `open` answered; `pageCount` is read once.
     const DOCUMENT = [["info", 0, 0], ["pageSize", 1, 1], ["text", 0, 1], ["outline", 0, 0], ["search", 1, 2], ["render", 1, 2],
-      ["renderToFile", 1, 3], ["images", 0, 1], ["extractImages", 0, 2], ["save", 0, 2]];
+      ["renderToFile", 1, 3], ["images", 0, 1], ["extractImages", 0, 2], ["save", 0, 2],
+      ["forms", 0, 0], ["fillForm", 1, 3], ["watermark", 1, 2], ["stamp", 1, 2], ["addTextLayer", 1, 3], ["compress", 0, 2],
+      ["setInfo", 1, 2], ["setOutline", 1, 2], ["makeSearchable", 0, 2]];
     function pdfDocument(descriptor, epoch) {
       const id = descriptor.id, path = descriptor.path;
       let closed = false, closing = null;
@@ -25950,11 +25964,14 @@ std::string buildEmbeddedScriptExecutionSource(
         + (state.reason === null ? "" : ", reason: " + state.reason) + " }");
       return Object.freeze(session);
     }
-    // The module table of Rhino's `pdf` (appendix B.1) with its argument counts; each name has an `xxxAsync` twin.
+    // The module table of Rhino's `pdf` (appendix B.1, contract version 2 in B.6) with its argument counts; each name has
+    // an `xxxAsync` twin.
     const MODULE = [["isAvailable", 0, 0], ["info", 1, 2], ["text", 1, 2], ["outline", 1, 2], ["search", 2, 3], ["render", 2, 3],
       ["renderToFile", 2, 4], ["images", 1, 2], ["extractImages", 1, 3], ["merge", 1, 3], ["split", 2, 3], ["extract", 2, 4],
       ["delete", 2, 4], ["reorder", 2, 4], ["rotate", 2, 4], ["fromImages", 1, 3], ["fromText", 1, 3], ["fromHtml", 1, 3],
-      ["encrypt", 2, 3], ["decrypt", 1, 3], ["open", 1, 2], ["view", 1, 2]];
+      ["encrypt", 2, 3], ["decrypt", 1, 3], ["forms", 1, 2], ["fillForm", 2, 4], ["watermark", 2, 3], ["stamp", 2, 3],
+      ["addTextLayer", 2, 4], ["compress", 1, 3], ["setInfo", 2, 4], ["setOutline", 2, 4], ["makeSearchable", 1, 3],
+      ["open", 1, 2], ["view", 1, 2]];
     const api = {PdfError};
     for (const [name, min, max] of MODULE) {
       api[name] = named(name, (...args) => invoke(name, "pdf." + name, min, max, args));

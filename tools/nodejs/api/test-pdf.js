@@ -9,19 +9,24 @@ const collecting = thrown => new Function('setTimeout', facade + ';return __auto
   setTimeout(() => { try { task(); } catch (error) { thrown.push(error.message); } }, ms));
 const NL = String.fromCharCode(10);
 
-// The host operation table (AutoJs6 RuntimePdfBridge, 3-Paper PDF P1.5) and the capability rule of
-// PdfScriptCapabilities.requiredFor; a checkout of the host next to this repository is compared with them below.
+// The host operation table (AutoJs6 RuntimePdfBridge, 3-Paper PDF P1.5, contract version 2 since P6.10) and the capability
+// rule of PdfScriptCapabilities.requiredFor; a checkout of the host next to this repository is compared with them below.
+const VERSION_2_METHODS = ['forms', 'fillForm', 'watermark', 'stamp', 'addTextLayer', 'compress', 'setInfo', 'setOutline', 'makeSearchable'];
+const VERSION_2_WRITES = VERSION_2_METHODS.filter(name => name !== 'forms');
 const TABLE_METHODS = ['info', 'text', 'outline', 'search', 'renderToFile', 'images', 'extractImages', 'merge', 'split', 'extract',
-  'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt'];
+  'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt', ...VERSION_2_METHODS];
 const MODULE_METHODS = [...TABLE_METHODS, 'render', 'open', 'view', 'isAvailable'];
-const DOCUMENT_METHODS = ['info', 'pageCount', 'pageSize', 'text', 'outline', 'search', 'render', 'renderToFile', 'images', 'extractImages', 'save', 'close'];
+const DOCUMENT_METHODS = ['info', 'pageCount', 'pageSize', 'text', 'outline', 'search', 'render', 'renderToFile', 'images', 'extractImages', 'save',
+  ...VERSION_2_METHODS, 'close'];
 const VIEW_METHODS = ['goTo', 'state', 'close'];
-const MODULE_WRITES = ['renderToFile', 'extractImages', 'merge', 'split', 'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt'];
-const DOCUMENT_WRITES = ['renderToFile', 'extractImages', 'save'];
+const MODULE_WRITES = ['renderToFile', 'extractImages', 'merge', 'split', 'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml',
+  'encrypt', 'decrypt', ...VERSION_2_WRITES];
+const DOCUMENT_WRITES = ['renderToFile', 'extractImages', 'save', ...VERSION_2_WRITES];
 const EXPORTS = ['PdfError', ...['isAvailable', 'info', 'text', 'outline', 'search', 'render', 'renderToFile', 'images', 'extractImages', 'merge',
-  'split', 'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt', 'open', 'view'].flatMap(name => [name, name + 'Async'])];
+  'split', 'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt', ...VERSION_2_METHODS, 'open', 'view']
+  .flatMap(name => [name, name + 'Async'])];
 const DOCUMENT_MEMBERS = ['path', 'pageCount', 'isClosed', ...['info', 'pageSize', 'text', 'outline', 'search', 'render', 'renderToFile', 'images',
-  'extractImages', 'save'].flatMap(name => [name, name + 'Async']), 'close', 'toString'];
+  'extractImages', 'save', ...VERSION_2_METHODS].flatMap(name => [name, name + 'Async']), 'close', 'toString'];
 const SESSION_MEMBERS = ['path', 'page', 'pageCount', 'isClosed', 'reason', 'addListener', 'on', 'once', 'removeListener', 'off',
   'removeAllListeners', 'listenerCount', 'goTo', 'state', 'close', 'toString'];
 function requiredFor(operation, options) {
@@ -30,7 +35,7 @@ function requiredFor(operation, options) {
   const result = ['files'];
   if ((owner === 'pdf' ? MODULE_WRITES : DOCUMENT_WRITES).includes(name)) result.push('files.write');
   if (name === 'render' && options?.encoding !== 'base64') result.push('files.write');
-  if (name === 'text' && (options?.ocr === true || options?.ocr === 'always')) result.push('ocr');
+  if (name === 'text' && (options?.ocr === true || options?.ocr === 'always') || name === 'makeSearchable') result.push('ocr');
   return result;
 }
 
@@ -91,10 +96,10 @@ const until = async (condition, label) => {
 };
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
-test('pdf lists the 45 Rhino exports of the host operation table, frozen, with Rhino PdfError', () => {
+test('pdf lists the 63 Rhino exports of the host operation table, frozen, with Rhino PdfError', () => {
   const {pdf} = fixture();
   assert.deepEqual(Object.keys(pdf), EXPORTS);
-  assert.equal(EXPORTS.length, 45);
+  assert.equal(EXPORTS.length, 63);
   assert.deepEqual(MODULE_METHODS.flatMap(name => [name, name + 'Async']).sort(), EXPORTS.filter(name => name !== 'PdfError').sort());
   assert(Object.isFrozen(pdf));
   assert.equal(pdf.text.name, 'text'); assert.equal(pdf.deleteAsync.name, 'deleteAsync');
@@ -149,7 +154,10 @@ test('each call declares the capabilities of PdfScriptCapabilities.requiredFor',
     renderToFile: ['a.pdf', 1, 'a.png'], images: ['a.pdf'], extractImages: ['a.pdf', 'dir'], merge: [['a.pdf'], 'b.pdf'], split: ['a.pdf', 'dir', {every: 1}],
     extract: ['a.pdf', 'b.pdf', '1'], delete: ['a.pdf', 'b.pdf', '1'], reorder: ['a.pdf', 'b.pdf', [1]], rotate: ['a.pdf', 'b.pdf', 90],
     fromImages: [['a.png'], 'b.pdf'], fromText: ['text', 'b.pdf'], fromHtml: ['<p>x</p>', 'b.pdf'], encrypt: ['a.pdf', 'b.pdf', {userPassword: 'u'}],
-    decrypt: ['a.pdf', 'b.pdf'], open: ['a.pdf'], view: ['a.pdf']};
+    decrypt: ['a.pdf', 'b.pdf'], open: ['a.pdf'], view: ['a.pdf'],
+    forms: ['a.pdf'], fillForm: ['a.pdf', 'b.pdf', {name: 'x'}], watermark: ['a.pdf', 'b.pdf', {text: 'W'}], stamp: ['a.pdf', {pageNumbers: true}],
+    addTextLayer: ['a.pdf', 'b.pdf', []], compress: ['a.pdf'], setInfo: ['a.pdf', 'b.pdf', {title: 't'}], setOutline: ['a.pdf', 'b.pdf', null],
+    makeSearchable: ['a.pdf', 'b.pdf', {ocrDpi: 200}]};
   for (const name of MODULE_METHODS) {
     assert.deepEqual(await declared(f.pdf[name](...args[name]), name), requiredFor(name), name);
     assert.deepEqual(await declared(f.pdf[name + 'Async'](...args[name]), name), requiredFor(name), name + 'Async');
@@ -160,7 +168,8 @@ test('each call declares the capabilities of PdfScriptCapabilities.requiredFor',
   assert.deepEqual(await declared(f.pdf.render('a.pdf', 1, {output: 'a.png'}), 'render'), ['files', 'files.write']);
   const document = await f.pdf.open('a.pdf');
   const documentArgs = {info: [], pageSize: [1], text: [], outline: [], search: ['k'], render: [1], renderToFile: [1, 'a.png'], images: [],
-    extractImages: ['dir'], save: ['b.pdf']};
+    extractImages: ['dir'], save: ['b.pdf'], forms: [], fillForm: [{name: 'x'}], watermark: ['b.pdf', {image: 'w.png'}], stamp: [{footer: 'f'}],
+    addTextLayer: [[]], compress: ['b.pdf', {preset: 'high'}], setInfo: [{author: null}], setOutline: [[]], makeSearchable: []};
   for (const name of Object.keys(documentArgs)) {
     assert.deepEqual(await declared(document[name](...documentArgs[name]), 'document.' + name), requiredFor('document.' + name), 'PdfDocument.' + name);
   }
@@ -176,6 +185,78 @@ test('each call declares the capabilities of PdfScriptCapabilities.requiredFor',
   assert(f.calls.filter(x => x.method !== 'start').every(x => x.options.permissions.length === 0), 'client calls declare nothing');
 });
 
+test('the methods of contract version 2 (3-Paper PDF 1.1.0) start their Rhino operations; the fillForm values stay fields', async () => {
+  const field = {name: 'signal', type: 'text', value: 'on', defaultValue: null, label: null, readOnly: false, required: false, page: 1,
+    rect: [10, 20, 110, 40], widgets: [{page: 1, rect: [10, 20, 110, 40]}], multiline: false, password: false, maxLength: null};
+  const f = fixture({start: ({name, reply}) => {
+    if (name === 'forms' || name === 'document.forms') { reply('resolve', [field]); return true; }
+    if (name === 'compress') {
+      reply('progress', {opId: 'x', percent: 90, stage: 'verifying', current: 1, total: 1});
+      reply('resolve', {path: '/sdcard/c.pdf', pageCount: 3, sizeBytes: 900, warnings: [], sourceBytes: 4000,
+        images: {total: 5, recompressed: 3, skipped: 2}, objectStreams: true});
+      return true;
+    }
+    if (name === 'makeSearchable') {
+      reply('progress', {opId: 'x', percent: 50, stage: 'ocr', current: 1, total: 2});
+      reply('resolve', {path: '/sdcard/s.pdf', pageCount: 2, sizeBytes: 1, warnings: [], ocrPages: 2, layerPages: 2, skippedPages: 0, lines: 7});
+      return true;
+    }
+    // A plugin that negotiated contract version 1 (RuntimePdfBridge through PdfPeer.requireSupported).
+    if (name === 'watermark' || name === 'document.setOutline') {
+      reply('reject', {code: 'UNSUPPORTED', message: 'Requires 3-Paper PDF 1.1.0 or later (the plugin negotiated contract version 1)'});
+      return true;
+    }
+  }});
+  assert.deepEqual(await f.pdf.forms('a.pdf', {password: 'p'}), [field]);
+  assert.deepEqual(f.started('forms')[0].args[2], ['a.pdf', {password: 'p'}]);
+
+  // The values of fillForm name fields: `signal` and `timeoutMs` there are fields, not the call's options (Node only has
+  // those options, Rhino scripts may name fields so); the options after them still take both.
+  const values = {signal: 'on', timeoutMs: '30', age: 30, agree: true, colors: ['red'], note: null};
+  await f.pdf.fillForm('a.pdf', 'b.pdf', values, {flatten: ['signal']});
+  await f.pdf.fillFormAsync('a.pdf', values);
+  await f.pdf.fillForm('a.pdf', null, values, {ignoreMissing: true, signal: new AbortController().signal});
+  assert.deepEqual(f.started('fillForm').map(x => x.args[2]), [['a.pdf', 'b.pdf', values, {flatten: ['signal']}], ['a.pdf', values],
+    ['a.pdf', null, values, {ignoreMissing: true}]]);
+
+  const seen = [];
+  const compressed = await f.pdf.compress('a.pdf', {preset: 'low', imageQuality: 50, onProgress: value => seen.push(value.stage)});
+  assert.deepEqual(compressed, {path: '/sdcard/c.pdf', pageCount: 3, sizeBytes: 900, warnings: [], sourceBytes: 4000,
+    images: {total: 5, recompressed: 3, skipped: 2}, objectStreams: true});
+  assert.deepEqual(f.started('compress')[0].args[2], ['a.pdf', {preset: 'low', imageQuality: 50}]);
+  const searchable = await f.pdf.makeSearchable('a.pdf', 's.pdf', {pages: '1-2', ocrDpi: 200, ocrOptions: {mode: 'accurate'}, onProgress: value => seen.push(value.stage)});
+  assert.deepEqual([searchable.ocrPages, searchable.layerPages, searchable.skippedPages, searchable.lines], [2, 2, 0, 7]);
+  assert.deepEqual(seen, ['verifying', 'ocr']);
+  assert.deepEqual(f.started('makeSearchable')[0].options.permissions, ['files', 'files.write', 'ocr']);
+
+  // stamp passes pageNumbers.start on, the host turns it into the page offset (Q211).
+  const stamp = {pageNumbers: {format: '{page}', start: 5}, header: {left: '{name}', right: '{date}'}, items: [{type: 'text', text: 'x', pageOffset: 2}]};
+  await f.pdf.stamp('a.pdf', 'b.pdf', stamp);
+  await f.pdf.setOutline('a.pdf', [{title: 'One', page: 1, children: [{title: 'Two', page: null}]}]);
+  await f.pdf.setInfo('a.pdf', {title: 'T', author: null});
+  await f.pdf.addTextLayer('a.pdf', 'b.pdf', [{page: 1, width: 100, height: 200, lines: [{text: 'x', bounds: [1, 2, 3, 4]}]}], {force: true});
+  assert.deepEqual(f.started('stamp')[0].args[2], ['a.pdf', 'b.pdf', stamp]);
+  assert.deepEqual(f.started('setOutline')[0].args[2], ['a.pdf', [{title: 'One', page: 1, children: [{title: 'Two', page: null}]}]]);
+  assert.deepEqual(f.started('setInfo')[0].args[2], ['a.pdf', {title: 'T', author: null}]);
+  assert.equal(f.started('addTextLayer')[0].args[2][3].force, true);
+
+  const document = await f.pdf.open('a.pdf'), id = f.started('open')[0].id;
+  assert.deepEqual(await document.formsAsync(), [field]);
+  await document.fillForm(values, {flatten: true});
+  await document.fillForm('c.pdf', values);
+  await document.makeSearchable('d.pdf', {force: true});
+  assert.deepEqual(f.started('document.fillForm').map(x => x.args[2]), [[id, values, {flatten: true}], [id, 'c.pdf', values]]);
+  assert.deepEqual(f.started('document.makeSearchable')[0].args[2], [id, 'd.pdf', {force: true}]);
+  assert.deepEqual(f.started('document.makeSearchable')[0].options.permissions, ['files', 'files.write', 'ocr']);
+
+  // Version 1: UNSUPPORTED with the upgrade hint, as in Rhino.
+  for (const promise of [f.pdf.watermark('a.pdf', {text: 'W'}), document.setOutline(null)]) {
+    await assert.rejects(promise, error => error instanceof f.pdf.PdfError && error.code === 'UNSUPPORTED'
+      && error.message.startsWith('Requires 3-Paper PDF 1.1.0 or later'));
+  }
+  await document.close();
+});
+
 test('Rhino argument checks reject with INVALID_ARGUMENT before anything starts', async () => {
   const f = fixture();
   const invalid = (promise, message) => assert.rejects(promise, error => error instanceof f.pdf.PdfError && error.code === 'INVALID_ARGUMENT'
@@ -188,6 +269,9 @@ test('Rhino argument checks reject with INVALID_ARGUMENT before anything starts'
   const cycle = {}; cycle.self = cycle;
   await assert.rejects(f.pdf.merge([cycle], 'b.pdf'), error => error.code === 'INVALID_ARGUMENT' && error.message.startsWith('argument must be JSON-compatible: '));
   await invalid(f.pdf.render('a.pdf', 10n));
+  await invalid(f.pdf.compress(), 'pdf.compress only accepts a number of arguments in the range [1..3], got 0');
+  // As in Rhino (PdfCalls.onProgress), an onProgress among the fillForm values is read as the listener.
+  await invalid(f.pdf.fillForm('a.pdf', {onProgress: 'x'}));
   assert.equal(f.started.length, 1); assert.equal(f.calls.filter(x => x.method === 'start').length, 0);
   // The last options object with an onProgress wins, null and undefined are skipped (PdfCalls.onProgress).
   const seen = [];
@@ -525,10 +609,15 @@ const hostRoot = process.env.AUTOJS6_HOST_ROOT || path.resolve(root, '../AutoJs6
 const bridgeFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/engine/RuntimePdfBridge.kt');
 const capabilitiesFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/core/plugin/pdf/PdfScriptCapabilities.kt');
 test('the operation table and the capability rule match the host sources', {skip: !fs.existsSync(bridgeFile) && 'no AutoJs6 checkout'}, () => {
+  // `val NAME = listOf(...)`, followed on the same line by `+ PdfScriptCapabilities.OTHER` lists and `+ "name"` items.
   const list = (text, name) => {
     const start = text.indexOf('val ' + name), open = text.indexOf('listOf(', start), close = text.indexOf(')', open);
     assert(start >= 0 && open > start, name);
-    return text.slice(open + 7, close).split(',').map(x => x.trim()).filter(Boolean).map(x => JSON.parse(x));
+    const items = text.slice(open + 7, close).split(',').map(x => x.trim()).filter(Boolean).map(x => JSON.parse(x));
+    for (const term of text.slice(close + 1, text.indexOf(NL, close)).split('+').map(x => x.trim()).filter(Boolean)) {
+      items.push(...(term.startsWith('"') ? [JSON.parse(term)] : list(capabilities, term.slice(term.lastIndexOf('.') + 1))));
+    }
+    return items;
   };
   const bridge = fs.readFileSync(bridgeFile, 'utf8'), capabilities = fs.readFileSync(capabilitiesFile, 'utf8');
   assert.deepEqual(list(bridge, 'TABLE_METHODS'), TABLE_METHODS);
@@ -538,6 +627,8 @@ test('the operation table and the capability rule match the host sources', {skip
   assert.deepEqual([...list(capabilities, 'MODULE_READ_METHODS'), ...list(capabilities, 'MODULE_WRITE_METHODS'), 'view'].sort(), [...MODULE_METHODS].sort());
   assert.deepEqual(list(capabilities, 'MODULE_WRITE_METHODS'), MODULE_WRITES);
   assert.deepEqual(list(capabilities, 'DOCUMENT_WRITE_METHODS'), DOCUMENT_WRITES);
+  assert.deepEqual(list(capabilities, 'VERSION_2_METHODS'), VERSION_2_METHODS);
+  assert.deepEqual(list(capabilities, 'OCR_METHODS'), ['makeSearchable']);
   assert.deepEqual([...list(capabilities, 'DOCUMENT_READ_METHODS'), ...DOCUMENT_WRITES].sort(), [...DOCUMENT_METHODS].sort());
   assert(bridge.includes('options?.optString("encoding") != ENCODING_BASE64'), 'a render without base64 writes a file');
   // The merge options the types declare are those the host reads (Q81 (B) opened displayNames to scripts).
@@ -565,6 +656,12 @@ test('the operation table and the capability rule match the host sources', {skip
   assert.deepEqual(literals(/type PageSize = ([^;]+);/), named(contract, 'PAGE_SIZE'));
   const ocr = constants('app/src/main/java/org/autojs/autojs/core/plugin/pdf/PdfOcr.kt');
   assert.deepEqual(literals(/type ProgressStage = ([^;]+);/), [...named(contract, 'STAGE'), ...named(ocr, 'STAGE')].sort());
+  // Contract version 2 (P6.10): form field types, XFA kinds, stamp positions and layers, compress presets.
+  assert.deepEqual(literals(/type FormFieldType = ([^;]+);/), named(contract, 'FORM_FIELD'));
+  assert.deepEqual(literals(/ xfa\?: ([^;]+);/), named(contract, 'XFA'));
+  assert.deepEqual(literals(/type StampPositionName = ([^;]+);/), named(contract, 'POSITION'));
+  assert.deepEqual(literals(/ layer\?: ([^;]+);/), named(contract, 'LAYER'));
+  assert.deepEqual(literals(/ preset\?: ([^;]+);/), named(contract, 'COMPRESS_PRESET'));
   const reasons = [...named(contract, 'REASON'), ...named(constants('app/src/main/java/org/autojs/autojs/core/plugin/pdf/PdfClients.kt'), 'REASON'),
     ...named(constants('app/src/main/java/org/autojs/autojs/engine/RuntimePdfBridge.kt'), 'REASON')];
   assert.deepEqual(literals(/type CloseReason = ([^;]+);/), reasons.sort());

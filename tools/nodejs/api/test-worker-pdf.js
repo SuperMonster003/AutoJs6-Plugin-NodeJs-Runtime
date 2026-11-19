@@ -48,6 +48,7 @@ test('CJS, ESM and nested Workers read and render through pdf and close their cl
     "const aborted=await pdf.info('a.pdf',{signal:AbortSignal.abort('w')}).then(()=>'resolved',e=>e.code+' '+e.cause);" +
     "const shot=await pdf.render('a.pdf',1,{encoding:'base64'}),doc=await pdf.open('a.pdf');doc.close();" +
     "const timed=await pdf.search('a.pdf','x',{timeoutMs:20}).then(()=>'resolved',e=>e.code+' '+e.cause.name);" +
+    "await pdf.makeSearchable('a.pdf','b.pdf',{ocrDpi:200});await pdf.fillFormAsync('a.pdf',{signal:'on'});" +
     "parentPort.postMessage({available,pages:info.pageCount,texts:text.texts,seen,aborted,timed,base64:shot.base64,frozen:Object.isFrozen(doc),closed:doc.isClosed,error:new pdf.PdfError('x','IO_ERROR').toString()});setInterval(()=>{},1000);";
   const cjs = "const {parentPort}=require('node:worker_threads'),pdf=require('pdf');(async()=>{" + body + '})();';
   const esm = "import {parentPort} from 'node:worker_threads';import pdf from 'autojs6:pdf';" + body;
@@ -68,6 +69,9 @@ test('CJS, ESM and nested Workers read and render through pdf and close their cl
     // The timeout of the search took timeoutMs off its options and cancelled it on the host.
     const search = starts.find(x => x.name === 'search');
     assert.deepEqual(search.args, ['a.pdf', 'x', {}]);
+    // Contract version 2 (P6.10): makeSearchable also declares ocr, a fillForm field called signal stays a field.
+    assert.deepEqual(starts.find(x => x.name === 'makeSearchable'), {name: 'makeSearchable', args: ['a.pdf', 'b.pdf', {ocrDpi: 200}], permissions: ['files', 'files.write', 'ocr']});
+    assert.deepEqual(starts.find(x => x.name === 'fillForm'), {name: 'fillForm', args: ['a.pdf', {signal: 'on'}], permissions: ['files', 'files.write']});
     for (let n = 0; n < 100 && !cancels.length; n++) await new Promise(resolve => setTimeout(resolve, 10));
     const cancelled = cancels.length;
     await worker.terminate();
