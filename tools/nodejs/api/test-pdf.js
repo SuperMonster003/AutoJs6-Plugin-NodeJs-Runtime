@@ -142,6 +142,56 @@ test('a call starts the host operation of its Rhino name with JSON arguments and
   assert.equal(f.calls.filter(x => x.method === 'open').length, 1, 'one client for the execution');
 });
 
+test('outline answers the Rhino outline array with a hidden read-only truncated (Q270 (b), Q280), module and document, sync and Async', async () => {
+  const items = [{title: 'One', page: 1, level: 0, children: [{title: 'One.A', page: null, level: 1, children: []}]},
+    {title: 'Two', page: 9, level: 0, children: []}];
+  let answer = {items, truncated: true};
+  const f = fixture({start: ({name, reply}) => {
+    if (name !== 'outline' && name !== 'document.outline') return;
+    reply('resolve', answer); return true;
+  }});
+  // Cut by the plugin's answer budget: the array a script used before, plus truncated true that nothing enumerates.
+  const cut = await f.pdf.outline('a.pdf');
+  assert(Array.isArray(cut));
+  assert.deepEqual(cut, items);
+  assert.equal(cut.truncated, true);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(cut, 'truncated'), {value: true, writable: false, enumerable: false, configurable: true});
+  assert.deepEqual(Object.keys(cut), ['0', '1']);
+  const keys = []; for (const key in cut) keys.push(key);
+  assert.deepEqual(keys, ['0', '1']);
+  assert.equal(JSON.stringify(cut), JSON.stringify(items));
+  cut.truncated = false;
+  assert.equal(cut.truncated, true, 'read-only');
+  assert.equal(cut.concat([]).truncated, undefined, 'a new array does not carry it');
+  assert.equal(cut.slice(0).truncated, undefined);
+  assert.equal(JSON.parse(JSON.stringify(cut)).truncated, undefined);
+  assert.deepEqual(f.started('outline')[0].args[2], ['a.pdf']);
+  // Whole: the same array with truncated false.
+  answer = {items, truncated: false};
+  const whole = await f.pdf.outlineAsync('a.pdf', {password: 'p'});
+  assert.deepEqual(whole, items);
+  assert.equal(whole.truncated, false);
+  assert.equal(JSON.stringify(whole), JSON.stringify(items));
+  assert.deepEqual(f.started('outline')[1].args[2], ['a.pdf', {password: 'p'}]);
+  // PdfDocument.outline and outlineAsync answer the same shape.
+  const doc = await f.pdf.open('a.pdf');
+  answer = {items, truncated: true};
+  const documentCut = await doc.outline();
+  assert.deepEqual(documentCut, items);
+  assert.equal(documentCut.truncated, true);
+  answer = {items: [], truncated: false};
+  const none = await doc.outlineAsync();
+  assert.deepEqual(none, []);
+  assert.equal(none.truncated, false);
+  assert.equal(f.started('document.outline').length, 2);
+  // An array answer (a host before Q280) passes as it is.
+  answer = items;
+  const plain = await f.pdf.outline('a.pdf');
+  assert.deepEqual(plain, items);
+  assert.equal('truncated' in plain, false);
+  await doc.close();
+});
+
 test('each call declares the capabilities of PdfScriptCapabilities.requiredFor', async () => {
   const f = fixture();
   // A viewer left open keeps the test process alive, so the sessions of view / viewAsync are closed.

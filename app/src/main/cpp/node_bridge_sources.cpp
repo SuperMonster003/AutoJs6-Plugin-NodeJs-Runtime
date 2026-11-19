@@ -25787,6 +25787,13 @@ std::string buildEmbeddedScriptExecutionSource(
       forget(record);
       state.emit("close", {reason: state.reason});
     }
+    // The host answers outline as { items, truncated } (Q280); scripts get the outline array of Rhino with a hidden read-only
+    // truncated, true when the plugin's answer budget cut the outline (Q270 b). An array answer passes as it is.
+    function outline(value) {
+      if (Array.isArray(value)) return value;
+      const items = value && Array.isArray(value.items) ? value.items : [];
+      return Object.defineProperty(items, "truncated", {value: value?.truncated === true, writable: false, enumerable: false, configurable: true});
+    }
     function route(record, event) {
       if (event.type === "progress") return progress(record, event.value);
       if (event.type === "event") return record.view ? viewerEvent(record, event.value) : void (record.early ||= []).push(event.value);
@@ -25794,6 +25801,7 @@ std::string buildEmbeddedScriptExecutionSource(
       if (event.type === "reject") return settle(record, failure(event.value));
       if (event.type !== "resolve") return;
       if (record.operation === "open") return settle(record, null, pdfDocument(event.value || {}, record.epoch));
+      if (record.operation === "outline" || record.operation === "document.outline") return settle(record, null, outline(event.value));
       if (record.operation !== "view") return settle(record, null, event.value);
       // The view operation stays polled for the viewer's events; those that came before its answer are replayed.
       const session = viewSession(record, event.value || {});
