@@ -307,6 +307,39 @@ test('the methods of contract version 2 (3-Paper PDF 1.1.0) start their Rhino op
   await document.close();
 });
 
+test('warningCodes of the host (3-Paper PDF Q264 (b), Q302) pass through beside the warnings; an older answer passes as it is', async () => {
+  const notSmaller = 'The output (5000000000 bytes) is not smaller than the source (4000 bytes); it was written anyway';
+  const f = fixture({start: ({name, reply}) => {
+    if (name === 'compress') {
+      reply('resolve', {path: '/sdcard/c.pdf', pageCount: 3, sizeBytes: 5000000000, warnings: [notSmaller, 'newer'],
+        warningCodes: ['OUTPUT_NOT_SMALLER', null], sourceBytes: 4000, images: {total: 0, recompressed: 0, skipped: 0}, objectStreams: true});
+      return true;
+    }
+    if (name === 'split') {
+      reply('resolve', {paths: ['/sdcard/a-1.pdf', '/sdcard/a-2.pdf'], warnings: ['outline'], warningCodes: ['OUTLINE_DAMAGED']});
+      return true;
+    }
+    if (name === 'document.save') {
+      reply('resolve', {path: '/sdcard/b.pdf', pageCount: 3, sizeBytes: 9, warnings: ['a', 'b'], warningCodes: ['FUTURE_CODE', 'OUTLINE_NOT_ADJUSTED']});
+      return true;
+    }
+  }});
+  const compressed = await f.pdf.compress('a.pdf');
+  assert.deepEqual(Object.keys(compressed), ['path', 'pageCount', 'sizeBytes', 'warnings', 'warningCodes', 'sourceBytes', 'images', 'objectStreams']);
+  assert.deepEqual([compressed.warnings, compressed.warningCodes], [[notSmaller, 'newer'], ['OUTPUT_NOT_SMALLER', null]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(compressed)).warningCodes, ['OUTPUT_NOT_SMALLER', null]);
+  assert.deepEqual((await f.pdf.compressAsync('a.pdf')).warningCodes, ['OUTPUT_NOT_SMALLER', null]);
+  assert.deepEqual(await f.pdf.split('a.pdf', {every: 1}), {paths: ['/sdcard/a-1.pdf', '/sdcard/a-2.pdf'], warnings: ['outline'], warningCodes: ['OUTLINE_DAMAGED']});
+  // A code the documentation does not list (a later plugin) reaches the script too; the script shows the English text for it.
+  const document = await f.pdf.open('a.pdf');
+  assert.deepEqual((await document.save('b.pdf')).warningCodes, ['FUTURE_CODE', 'OUTLINE_NOT_ADJUSTED']);
+  await document.close();
+  // A host before Q264 (b) answers no warningCodes; the facade adds none.
+  const older = await f.pdf.decrypt('a.pdf', {password: 'p'});
+  assert.deepEqual(older.warnings, []);
+  assert.equal(Object.prototype.hasOwnProperty.call(older, 'warningCodes'), false);
+});
+
 test('Rhino argument checks reject with INVALID_ARGUMENT before anything starts', async () => {
   const f = fixture();
   const invalid = (promise, message) => assert.rejects(promise, error => error instanceof f.pdf.PdfError && error.code === 'INVALID_ARGUMENT'
@@ -648,6 +681,11 @@ test('pdf is wired into the Node tables, Workers, the capability catalog and the
   // Q81 (B) and Q93 (C): merge names its outline entries, every call takes a timeout beside its signal.
   assert(/interface MergeOptions extends ProgressOptions \{[^}]*displayNames\?: Array<string \| null>;/.test(types), 'MergeOptions.displayNames');
   assert(/interface ProgressOptions \{[^}]*timeoutMs\?: number \| null;/.test(types), 'ProgressOptions.timeoutMs');
+  // Q264 (b) / Q302: both result shapes carry the code of each warning.
+  for (const shape of ['PdfResult', 'PathsResult']) {
+    assert(new RegExp('interface ' + shape + ' \\{[^}]*readonly warningCodes: Array<WarningCode \\| null>;').test(types), shape + '.warningCodes');
+  }
+  assert(types.includes("type WarningCode = 'IMAGES_UNDECODABLE' |"), 'WarningCode');
   for (const file of ['index.d.ts', 'autojs_global.d.ts', 'rhino_compat.d.ts']) {
     assert(fs.readFileSync(path.join(root, 'docs/nodejs/types/autojs6-node', file), 'utf8').includes('pdf'), file);
   }
