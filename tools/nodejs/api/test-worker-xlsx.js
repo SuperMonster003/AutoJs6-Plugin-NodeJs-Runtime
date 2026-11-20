@@ -41,7 +41,8 @@ test('CJS, ESM and nested Workers read, stream and write through xlsx and close 
       else if (name === 'writer.close') {
         send(client, id, {type: 'progress', value: {percent: 100, stage: 'close'}});
         send(client, id, {type: 'resolve', value: {path: '/sdcard/o.csv', rows: 2, sizeBytes: 4}});
-      } else send(client, id, {type: 'resolve', value: null});
+      } else if (name === 'renderImage') send(client, id, {type: 'resolve', value: {id: 'image-1', __autojs6ImageHandle: 'image-1', channels: 4, width: 8, height: 4}});
+      else send(client, id, {type: 'resolve', value: null});
       return {id};
     }
     if (method === 'poll') { const queued = clients.get(args[0]), found = queued.filter(x => args[1].includes(x.id)); clients.set(args[0], queued.filter(x => !found.includes(x))); return found; }
@@ -50,8 +51,9 @@ test('CJS, ESM and nested Workers read, stream and write through xlsx and close 
   const body = "const available=await xlsx.isAvailable(),rows=await xlsx.read('a.xlsx'),seen=[],chunks=[];" +
     "const book=await xlsx.open('a.xlsx'),sheet=await book.sheet('S');for await(const chunk of sheet.eachRow())chunks.push(chunk.startRow+':'+chunk.rows.length);" +
     "await book.close();const writer=await xlsx.createWriterAsync('o.csv');writer.addRow([1]);writer.addRow([2]);" +
-    "const written=await writer.closeAsync({onProgress:p=>seen.push(p.percent)});" +
+    "const written=await writer.closeAsync({onProgress:p=>seen.push(p.percent)});const image=await xlsx.renderImageAsync('a.xlsx',{range:'A1:B2'});" +
     "parentPort.postMessage({available,date:rows[1][0] instanceof Date,chunks,closed:book.isClosed,written:written.rows,seen,frozen:Object.isFrozen(writer)," +
+    "image:Object.isFrozen(image)&&image.__autojs6ImageHandle," +
     "error:new xlsx.XlsxError('x','IO_ERROR').toString()});setInterval(()=>{},1000);";
   const cjs = "const {parentPort}=require('node:worker_threads'),xlsx=require('xlsx');(async()=>{" + body + '})();';
   const esm = "import {parentPort} from 'node:worker_threads';import xlsx from 'autojs6:xlsx';" + body;
@@ -61,9 +63,10 @@ test('CJS, ESM and nested Workers read, stream and write through xlsx and close 
     const worker = new Worker(entry, {execArgv: [], ...options});
     const result = await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject); });
     assert.deepEqual(result, {available: true, date: true, chunks: ['1:2', '3:2', '5:2'], closed: true, written: 2, seen: [100], frozen: true,
-      error: 'XlsxError [IO_ERROR]: x'});
+      image: 'image-1', error: 'XlsxError [IO_ERROR]: x'});
     assert.deepEqual(starts.map(x => x.name), ['isAvailable', 'read', 'open', 'workbook.sheet', 'sheet.eachRow', 'workbook.close', 'createWriter',
-      'writer.addRows', 'writer.close']);
+      'writer.addRows', 'writer.close', 'renderImage']);
+    assert.deepEqual(starts.find(x => x.name === 'renderImage').permissions, ['files', 'files.write'], 'a render without an output still declares files.write');
     assert.deepEqual(starts.find(x => x.name === 'writer.addRows').args.slice(1), [[[1], [2]]]);
     assert.deepEqual(starts.find(x => x.name === 'writer.close').permissions, ['files', 'files.write']);
     assert.deepEqual(starts.find(x => x.name === 'read').permissions, ['files']);

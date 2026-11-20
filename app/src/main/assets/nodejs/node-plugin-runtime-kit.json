@@ -40,7 +40,7 @@
   "capabilityCatalog": {
     "schema": "autojs6-node-capability-catalog-v1",
     "version": "1.16.0",
-    "sha256": "a5e8cdc43728b316820daac99ecc597720100a5fdc9d1f4c0b24085e36c198f2"
+    "sha256": "dbe025db978c2982642a8691a26decfee66a9751048b50ced028ca1f1f05c2cd"
   },
   "reproducibility": {
     "artifactMaterialization": "source_build",
@@ -112,8 +112,8 @@
       "payloadProfile": "embedded_runtime",
       "delivery": "source_tree",
       "required": true,
-      "size": 139131,
-      "sha256": "a5e8cdc43728b316820daac99ecc597720100a5fdc9d1f4c0b24085e36c198f2",
+      "size": 139317,
+      "sha256": "dbe025db978c2982642a8691a26decfee66a9751048b50ced028ca1f1f05c2cd",
       "buildId": null
     },
     {

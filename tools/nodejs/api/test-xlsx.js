@@ -14,7 +14,7 @@ const NL = String.fromCharCode(10);
 const MODULE = [['isAvailable', 0, 0], ['info', 1, 2], ['sheetNames', 1, 2], ['read', 1, 2], ['readAll', 1, 2], ['write', 2, 3],
   ['writeAll', 2, 3], ['append', 2, 3], ['convert', 1, 3], ['toCsv', 1, 3], ['merge', 1, 3], ['split', 1, 3], ['dedupe', 1, 3],
   ['recalc', 1, 2], ['encrypt', 1, 3], ['decrypt', 1, 3], ['sniff', 1, 2], ['open', 1, 2], ['create', 0, 1], ['createWriter', 1, 2],
-  ['view', 1, 2]];
+  ['view', 1, 2], ['fill', 3, 4], ['renderImage', 1, 3]];
 const WORKBOOK = [['info', 0, 0], ['sheetNames', 0, 0], ['sheet', 1, 1], ['addSheet', 1, 2], ['removeSheet', 1, 1],
   ['renameSheet', 2, 2], ['copySheet', 2, 2], ['moveSheet', 2, 2], ['setSheetHidden', 2, 2], ['createStyle', 1, 1], ['recalc', 0, 0],
   ['save', 0, 2]];
@@ -22,10 +22,13 @@ const SHEET = [['read', 0, 1], ['cell', 1, 3], ['set', 2, 2], ['setRows', 2, 3],
   ['deleteRows', 1, 2], ['insertColumns', 1, 2], ['deleteColumns', 1, 2], ['clear', 0, 1], ['setStyle', 2, 2], ['setColumnWidth', 2, 2],
   ['setRowHeight', 2, 2], ['merge', 1, 1], ['unmerge', 1, 1], ['merges', 0, 0], ['freeze', 1, 2], ['autoFilter', 1, 1],
   ['setHyperlink', 2, 3], ['setComment', 2, 3], ['addImage', 2, 2], ['addConditionalFormat', 2, 2], ['conditionalFormats', 0, 0],
-  ['addValidation', 2, 2], ['validations', 0, 0], ['clearRules', 1, 1], ['find', 1, 2], ['sort', 1, 2]];
-const WRITER = [['addSheet', 1, 2], ['addRow', 1, 2], ['addRows', 1, 1], ['close', 0, 1], ['abort', 0, 0]];
+  ['addValidation', 2, 2], ['validations', 0, 0], ['clearRules', 1, 1], ['find', 1, 2], ['sort', 1, 2],
+  ['renderImage', 0, 2], ['addChart', 1, 1], ['charts', 0, 0], ['removeChart', 1, 1], ['updateChart', 2, 2]];
+const WRITER = [['addSheet', 1, 2], ['addRow', 1, 2], ['addRows', 1, 1], ['close', 0, 1], ['abort', 0, 0], ['addChart', 1, 1]];
 const VIEW = [['update', 1, 1], ['select', 1, 1], ['state', 0, 0], ['close', 0, 1]];
-const MODULE_WRITES = ['write', 'writeAll', 'append', 'convert', 'toCsv', 'merge', 'split', 'dedupe', 'recalc', 'encrypt', 'decrypt', 'createWriter'];
+const MODULE_WRITES = ['write', 'writeAll', 'append', 'convert', 'toCsv', 'merge', 'split', 'dedupe', 'recalc', 'encrypt', 'decrypt', 'createWriter',
+  'fill', 'renderImage'];
+const WORKBOOK_WRITES = ['workbook.save', 'sheet.renderImage'];
 const pairs = list => list.flatMap(([name]) => [name, name + 'Async']);
 const EXPORTS = ['XlsxError', ...MODULE.flatMap(([name]) => name === 'isAvailable' ? [name] : [name, name + 'Async'])];
 const WORKBOOK_MEMBERS = ['format', 'mode', 'isClosed', ...pairs(WORKBOOK), 'properties', 'close', 'closeAsync', 'toString'];
@@ -37,7 +40,7 @@ const SESSION_MEMBERS = ['isClosed', 'reason', 'addListener', 'on', 'once', 'pre
 function requiredFor(operation) {
   const [owner, name] = operation.includes('.') ? operation.split('.') : ['xlsx', operation];
   if (owner === 'view' || name === 'view') return ['files', 'ui'];
-  if (owner === 'writer' || operation === 'workbook.save' || owner === 'xlsx' && MODULE_WRITES.includes(name)) return ['files', 'files.write'];
+  if (owner === 'writer' || WORKBOOK_WRITES.includes(operation) || owner === 'xlsx' && MODULE_WRITES.includes(name)) return ['files', 'files.write'];
   return ['files'];
 }
 
@@ -141,10 +144,10 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 const invalid = (promise, message) => assert.rejects(promise, error => error.name === 'XlsxError' && error.code === 'INVALID_ARGUMENT'
   && (message === undefined || error.message === message) || assert.fail(error.code + ': ' + error.message));
 
-test('xlsx lists the 42 Rhino exports of the host module table, frozen, with Rhino XlsxError', () => {
+test('xlsx lists the 46 Rhino exports of the host module table, frozen, with Rhino XlsxError', () => {
   const {xlsx} = fixture();
   assert.deepEqual(Object.keys(xlsx), EXPORTS);
-  assert.equal(EXPORTS.length, 42);
+  assert.equal(EXPORTS.length, 46);
   assert(Object.isFrozen(xlsx));
   assert.equal(xlsx.read.name, 'read'); assert.equal(xlsx.createWriterAsync.name, 'createWriterAsync');
   const error = new xlsx.XlsxError('the sheet is missing', 'SHEET_NOT_FOUND');
@@ -196,7 +199,8 @@ test('each call declares the capabilities of XlsxScriptCapabilities.requiredFor'
   const args = {isAvailable: [], info: ['a.xlsx'], sheetNames: ['a.xlsx'], read: ['a.xlsx'], readAll: ['a.xlsx'], write: ['a.xlsx', [[1]]],
     writeAll: ['a.xlsx', {S: [[1]]}], append: ['a.xlsx', [[1]]], convert: ['a.xlsx', 'a.csv'], toCsv: ['a.xlsx'], merge: [['a.xlsx', 'b.xlsx']],
     split: ['a.xlsx'], dedupe: ['a.xlsx'], recalc: ['a.xlsx'], encrypt: ['a.xlsx', 'b.xlsx', {password: 'p'}], decrypt: ['a.xlsx', 'b.xlsx'],
-    sniff: ['a.csv'], open: ['a.xlsx'], create: [], createWriter: ['o.xlsx'], view: ['a.xlsx']};
+    sniff: ['a.csv'], open: ['a.xlsx'], create: [], createWriter: ['o.xlsx'], view: ['a.xlsx'], fill: ['t.xlsx', 'o.xlsx', {}],
+    renderImage: ['a.xlsx', 'a.png']};
   for (const [name] of MODULE) {
     assert.deepEqual(await declared(f.xlsx[name](...args[name]), name), requiredFor(name), name);
     if (name !== 'isAvailable') assert.deepEqual(await declared(f.xlsx[name + 'Async'](...args[name]), name), requiredFor(name), name + 'Async');
@@ -209,8 +213,9 @@ test('each call declares the capabilities of XlsxScriptCapabilities.requiredFor'
   }
   const sheet = await book.sheet('S');
   for (const [name, min] of SHEET) {
-    assert.deepEqual(await declared(sheet[name](...Array(min).fill(1)), 'sheet.' + name), ['files'], 'Sheet.' + name);
+    assert.deepEqual(await declared(sheet[name](...Array(min).fill(1)), 'sheet.' + name), requiredFor('sheet.' + name), 'Sheet.' + name);
   }
+  assert.deepEqual(requiredFor('sheet.renderImage'), ['files', 'files.write'], 'a render writes even without an output (B.10)');
   assert.deepEqual(await declared(sheet.eachRow(() => {}), 'sheet.eachRow'), ['files']);
   assert.deepEqual(await declared(sheet.properties(), 'sheet.properties'), ['files']);
   assert.deepEqual(await declared(sheet.rows, 'sheet.properties'), ['files']);
@@ -221,6 +226,7 @@ test('each call declares the capabilities of XlsxScriptCapabilities.requiredFor'
   assert.deepEqual(await declared(writer.addSheet('S'), 'writer.addSheet'), ['files', 'files.write']);
   assert.deepEqual(await declared(writer.addRow([1], {style: {bold: true}}), 'writer.addRow'), ['files', 'files.write']);
   assert.deepEqual(await declared(writer.addRows([[1]]), 'writer.addRows'), ['files', 'files.write']);
+  assert.deepEqual(await declared(writer.addChart({type: 'line', series: [{values: 'B2:B3'}]}), 'writer.addChart'), ['files', 'files.write']);
   assert.deepEqual(await declared(writer.close(), 'writer.close'), ['files', 'files.write']);
   assert.deepEqual(await declared((await f.xlsx.createWriter('p.csv')).abort(), 'writer.abort'), ['files', 'files.write']);
   const session = await f.xlsx.view('a.xlsx');
@@ -1034,6 +1040,94 @@ test('an open viewer keeps the script alive until its close event; an open workb
   assert.equal(viewing.status, 0, viewing.stderr); assert.equal(viewing.stdout.trim(), 'viewing' + NL + 'closed closed');
 });
 
+test('fill and renderImage start their host operations with Rhino counts; a render without an output answers a frozen image handle (3-Tally Sheet P11.2)', async () => {
+  const handle = {id: 'image-1', __autojs6ImageHandle: 'image-1', channels: 4, width: 120, height: 40};
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name === 'fill') {
+      reply('progress', {percent: 100, stage: 'fill'});
+      reply('resolve', {path: '/sdcard/o.xlsx', format: 'xlsx', sheets: [{name: 'S', rows: 3, cols: 2}], sizeBytes: 9, warnings: []});
+      return true;
+    }
+    if (name !== 'renderImage') return;
+    const output = typeof input[1] === 'string' ? input[1] : null;
+    reply('progress', {percent: 100, stage: 'render'});
+    reply('resolve', output ? {path: output, format: 'png', range: 'A1:B3', width: 120, height: 40, sizeBytes: 7, warnings: []} : {...handle});
+    return true;
+  }});
+  const when = new Date(Date.UTC(2026, 10, 20));
+  const seen = [];
+  const filled = await f.xlsx.fill('t.xlsx', 'o.xlsx', {name: 'n', at: when}, {missing: 'keep', onProgress: p => seen.push(p.stage)});
+  assert.deepEqual(f.started('fill')[0].args[2], ['t.xlsx', 'o.xlsx', {name: 'n', at: {$d: when.getTime()}}, {missing: 'keep'}]);
+  assert.deepEqual(filled.sheets, [{name: 'S', rows: 3, cols: 2}]);
+  // As Rhino (no row argument): the data object as the last argument may carry onProgress. zh-CN: 同 Rhino: 作为最后一个参数的数据对象可携带 onProgress.
+  await f.xlsx.fillAsync('t.xlsx', 'o.xlsx', {name: 'n', onProgress: p => seen.push('data ' + p.stage)});
+  assert.deepEqual(f.started('fill')[1].args[2], ['t.xlsx', 'o.xlsx', {name: 'n'}]);
+  assert.deepEqual(seen, ['fill', 'data fill']);
+  const written = await f.xlsx.renderImage('a.xlsx', 'a.png', {scale: 2, onProgress: p => seen.push(p.stage)});
+  assert.deepEqual(written, {path: 'a.png', format: 'png', range: 'A1:B3', width: 120, height: 40, sizeBytes: 7, warnings: []});
+  assert(!Object.isFrozen(written), 'a result stays a plain object');
+  const image = await f.xlsx.renderImageAsync('a.xlsx', {range: 'A1:B3'});
+  assert.deepEqual(f.started('renderImage')[1].args[2], ['a.xlsx', {range: 'A1:B3'}]);
+  assert.deepEqual(image, handle); assert(Object.isFrozen(image));
+  // Rows are a row argument: their objects keep an onProgress key, the options after them give it. zh-CN: 行是行参数: 其中对象的 onProgress 键保留.
+  const rows = [['a', 1], {name: 'b', onProgress: 1}];
+  await f.xlsx.renderImage(rows);
+  assert.deepEqual(f.started('renderImage')[2].args[2], [[['a', 1], {name: 'b', onProgress: 1}]]);
+  await f.xlsx.renderImage(rows, {title: 'T', onProgress: p => seen.push('rows ' + p.stage)});
+  assert.deepEqual(f.started('renderImage')[3].args[2], [[['a', 1], {name: 'b', onProgress: 1}], {title: 'T'}]);
+  assert.deepEqual(seen, ['fill', 'data fill', 'render', 'rows render']);
+  await invalid(f.xlsx.fill('t.xlsx', 'o.xlsx'), 'xlsx.fill needs at least 3 argument(s), got 2');
+  await invalid(f.xlsx.renderImageAsync(), 'xlsx.renderImageAsync needs at least 1 argument(s), got 0');
+  await invalid(f.xlsx.renderImage('a.xlsx', 'a.png', {}, 4), 'xlsx.renderImage takes at most 3 argument(s), got 4');
+});
+
+test('the chart members of a Sheet and Writer#addChart reach the host in order; Sheet#renderImage answers an image handle without an output (3-Tally Sheet P11.2)', async () => {
+  const spec = {type: 'column', title: 'Sales', categories: 'A2:A4', series: [{name: 'Q1', values: 'B2:B4', color: '#3366CC'}], anchor: 'D2'};
+  const info = {index: 1, name: 'Chart 1', type: 'column', threeD: false, title: 'Sales', anchor: 'D2:K16', categories: 'S!$A$2:$A$4',
+    series: [{name: 'Q1', values: 'S!$B$2:$B$4', x: null, size: null}], supported: true};
+  const f = fixture({start: ({name, input, reply}) => {
+    if (name === 'sheet.addChart' || name === 'sheet.updateChart' || name === 'writer.addChart') { reply('resolve', {index: 1, name: 'Chart 1'}); return true; }
+    if (name === 'sheet.charts') { reply('resolve', [info]); return true; }
+    if (name !== 'sheet.renderImage') return;
+    reply('progress', {percent: 100, stage: 'render'});
+    reply('resolve', typeof input[1] === 'string' ? {path: input[1], format: 'png', range: 'A1:B4', width: 9, height: 9, sizeBytes: 3, warnings: []}
+      : {id: 'image-2', __autojs6ImageHandle: 'image-2', channels: 4, width: 9, height: 9});
+    return true;
+  }});
+  const book = await f.xlsx.open('a.xlsx'), sheet = await book.sheet('S');
+  assert.deepEqual(await sheet.addChart(spec), {index: 1, name: 'Chart 1'});
+  const id = f.started('sheet.addChart')[0].args[2][0];
+  assert.match(id, /^sheet-/);
+  assert.deepEqual(f.started('sheet.addChart')[0].args[2], [id, spec]);
+  assert.deepEqual(await sheet.chartsAsync(), [info]);
+  assert.deepEqual(await sheet.updateChart(1, {title: 'Sales 2026'}), {index: 1, name: 'Chart 1'});
+  assert.deepEqual(f.started('sheet.updateChart')[0].args[2], [id, 1, {title: 'Sales 2026'}]);
+  assert.equal(await sheet.removeChartAsync(1), null);
+  assert.deepEqual(f.started('sheet.removeChart')[0].args[2], [id, 1]);
+  const seen = [];
+  const image = await sheet.renderImageAsync({range: 'A1:B4', onProgress: p => seen.push(p.stage)});
+  assert.deepEqual(f.started('sheet.renderImage')[0].args[2], [id, {range: 'A1:B4'}]);
+  assert(Object.isFrozen(image)); assert.equal(image.__autojs6ImageHandle, 'image-2');
+  assert.equal((await sheet.renderImage('s.png')).path, 's.png');
+  assert.deepEqual(seen, ['render']);
+  assert.deepEqual(f.starts().filter(x => x.startsWith('sheet.')), ['sheet.addChart', 'sheet.charts', 'sheet.updateChart', 'sheet.removeChart',
+    'sheet.renderImage', 'sheet.renderImage']);
+  await invalid(sheet.addChart(), 'Sheet.addChart needs at least 1 argument(s), got 0');
+  await invalid(sheet.updateChartAsync(1), 'Sheet.updateChartAsync needs at least 2 argument(s), got 1');
+  await invalid(sheet.charts(1), 'Sheet.charts takes at most 0 argument(s), got 1');
+  await invalid(sheet.renderImage('s.png', {}, 1), 'Sheet.renderImage takes at most 2 argument(s), got 3');
+  // Writer#addChart sends the waiting rows first, so its anchor sees them (B.9). zh-CN: Writer#addChart 先发出等待的行, 使锚点能看到它们.
+  const writer = await f.xlsx.createWriter('o.xlsx'), writerId = f.started('createWriter')[0].id;
+  writer.addRow(['m', 1]); writer.addRow(['n', 2]);
+  assert.deepEqual(await writer.addChartAsync(spec), {index: 1, name: 'Chart 1'});
+  assert.deepEqual(f.starts().slice(-2), ['writer.addRows', 'writer.addChart']);
+  assert.deepEqual(f.started('writer.addChart')[0].args[2], [writerId, spec]);
+  assert.equal(writer.rowCount, 2);
+  await invalid(writer.addChart(spec, 1), 'Writer.addChart takes at most 1 argument(s), got 2');
+  await writer.close();
+  await assert.rejects(writer.addChart(spec), {code: 'SESSION_CLOSED'});
+});
+
 test('xlsx is wired into the Node tables, Workers, the capability catalog and the types', () => {
   assert(source.includes('xlsx:Object.keys(__autojs6_create_xlsx(()=>{})),'));
   assert(source.includes('if(createXlsx && methods.xlsx) modules.set("xlsx",createXlsx(bridgeCall));'));
@@ -1066,15 +1160,17 @@ const bridgeFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/engi
 const handlesFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/runtime/api/xlsx/XlsxHandles.kt');
 const capabilitiesFile = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/core/plugin/xlsx/XlsxScriptCapabilities.kt');
 test('the method tables and the capability rule match the host sources', {skip: !fs.existsSync(bridgeFile) && 'no AutoJs6 checkout'}, () => {
+  // Line comments inside a table (the contract version 2 rows carry one) are left out before its closing parenthesis is sought.
+  const body = (text, open) => { const rest = text.slice(open).replace(/\/\/[^\n]*/g, ''); return rest.slice(0, rest.indexOf(')')); };
   const table = (text, after) => {
-    const start = text.indexOf(after), open = text.indexOf('linkedMapOf(', start), close = text.indexOf(')', open);
+    const start = text.indexOf(after), open = text.indexOf('linkedMapOf(', start);
     assert(start >= 0 && open > start, after);
-    return [...text.slice(open, close).matchAll(/"(\w+)" to (\d+)\.\.(\d+)/g)].map(m => [m[1], Number(m[2]), Number(m[3])]);
+    return [...body(text, open).matchAll(/"(\w+)" to (\d+)\.\.(\d+)/g)].map(m => [m[1], Number(m[2]), Number(m[3])]);
   };
   const list = (text, name) => {
-    const start = text.indexOf('val ' + name), open = text.indexOf('listOf(', start), close = text.indexOf(')', open);
+    const start = text.indexOf('val ' + name), open = text.indexOf('listOf(', start);
     assert(start >= 0 && open > start, name);
-    return text.slice(open + 7, close).split(',').map(x => x.trim()).filter(Boolean).map(x => JSON.parse(x));
+    return body(text, open + 7).split(',').map(x => x.trim()).filter(Boolean).map(x => JSON.parse(x));
   };
   const bridge = fs.readFileSync(bridgeFile, 'utf8'), handles = fs.readFileSync(handlesFile, 'utf8'), capabilities = fs.readFileSync(capabilitiesFile, 'utf8');
   assert.deepEqual(table(bridge, 'val MODULE_METHODS'), MODULE);
@@ -1087,7 +1183,17 @@ test('the method tables and the capability rule match the host sources', {skip: 
   assert.deepEqual(table(handles, 'class XlsxWriterHandle'), WRITER);
   assert.deepEqual(table(handles, 'class XlsxViewHandle'), VIEW);
   assert.deepEqual(list(capabilities, 'MODULE_WRITE_METHODS'), MODULE_WRITES);
-  assert.deepEqual(list(capabilities, 'WORKBOOK_WRITE_METHODS'), ['Workbook.save']);
+  assert.deepEqual(list(capabilities, 'WORKBOOK_WRITE_METHODS'), ['Workbook.save', 'Sheet.renderImage']);
+  // Every contract version 2 method is a member here (3-Tally Sheet P11.2, D312). zh-CN: 契约版本 2 的每个方法在这里都有成员.
+  const version2 = list(capabilities, 'VERSION_2_METHODS').map(x => x.replace('$MODULE.', 'xlsx.'));
+  assert.deepEqual(version2, ['xlsx.fill', 'xlsx.renderImage', 'Sheet.addChart', 'Sheet.charts', 'Sheet.removeChart', 'Sheet.updateChart',
+    'Sheet.renderImage', 'Writer.addChart']);
+  for (const method of version2) {
+    const [kind, name] = method.split('.');
+    assert((kind === 'xlsx' ? MODULE : kind === 'Sheet' ? SHEET : WRITER).some(([member]) => member === name), method);
+  }
+  const bridge2 = fs.readFileSync(bridgeFile, 'utf8');
+  assert(!bridge2.includes('PENDING_METHODS'), 'the bridge carries every contract version 2 method');
   assert(capabilities.includes('const val WRITER_OBJECT = "Writer"'));
   // Node and Bun route stage for xlsx (Q41 (a)). zh-CN: Node 与 Bun 为 xlsx 路由 stage.
   const engine = path.join(hostRoot, 'app/src/main/java/org/autojs/autojs/engine');

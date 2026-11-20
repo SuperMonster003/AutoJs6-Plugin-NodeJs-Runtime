@@ -4224,7 +4224,7 @@
         "requiredCapabilities": [
           "files"
         ],
-        "notes": "Per operation, as Rhino's xlsx module (XlsxScriptCapabilities.requiredFor): reading needs files; the writing module methods (write, writeAll, append, convert, toCsv, merge, split, dedupe, recalc, encrypt, decrypt, createWriter), Workbook.save and every Writer method also need files.write; view and viewer sessions need files and ui."
+        "notes": "Per operation, as Rhino's xlsx module (XlsxScriptCapabilities.requiredFor): reading needs files; the writing module methods (write, writeAll, append, convert, toCsv, merge, split, dedupe, recalc, encrypt, decrypt, createWriter, and fill and renderImage of contract version 2, 3-Tally Sheet 1.1.0, a render without an output included), Workbook.save, Sheet.renderImage and every Writer method (addChart included) also need files.write; the chart members of a Sheet need files; view and viewer sessions need files and ui."
       },
       {
         "module": "xlsx",

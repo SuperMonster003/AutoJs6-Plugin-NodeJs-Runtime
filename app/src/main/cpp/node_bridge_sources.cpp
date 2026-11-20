@@ -26005,7 +26005,11 @@ std::string buildEmbeddedScriptExecutionSource(
   // async iterator of `{ rows, startRow }` chunks that starts at its first `next()`; a consumer two chunks behind pauses
   // the reader (D107). `view` answers a SheetViewSession whose `select` / `close` events keep the script alive while it is
   // open. A function stays here: `options.onProgress` of the last argument receives the `progress` events of the methods
-  // that report progress, and a throw cancels the call, which rejects with it.
+  // that report progress, and a throw cancels the call, which rejects with it. The contract version 2 methods (3-Tally
+  // Sheet P11.2) are here too: `fill`, `renderImage`, the Sheet members `renderImage` / `addChart` / `charts` /
+  // `removeChart` / `updateChart` and `Writer#addChart`; a `renderImage` without an output answers a frozen image handle of
+  // the runtime (`{ id, __autojs6ImageHandle, width, height }`, as `images` and `camera` answer; Rhino answers an
+  // ImageWrapper), which the script recycles with `images.recycle` or leaves to the execution's end.
   function __autojs6_create_xlsx(call) {
     let opening = null, generation = 0, pumping = false, wake = null;
     const records = new Map(), objects = new Map(), SUFFIXES = ["", "Async"];
@@ -26048,21 +26052,24 @@ std::string buildEmbeddedScriptExecutionSource(
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
     const named = (name, fn) => Object.defineProperty(fn, "name", {value: name, configurable: true});
     const settled = promise => Object.defineProperty(promise, "cancel", {value: function cancel() { return false; }});
+    // The image handle of a renderImage without an output, frozen as the other modules answer it; a result is left as is.
+    const image = value => plain(value) && value.__autojs6ImageHandle ? Object.freeze(value) : value;
     const resolved = value => settled(Promise.resolve(value));
     const rejected = error => settled(Promise.reject(failure(error)));
     // Rhino's capabilities of a call (host XlsxScriptCapabilities.requiredFor): files for all, files.write for the module
-    // methods that write a file, Workbook.save and every Writer method, ui for the viewer.
+    // methods that write a file (a render also without an output), Workbook.save, Sheet#renderImage and every Writer
+    // method, ui for the viewer.
     const WRITES = new Set(["write", "writeAll", "append", "convert", "toCsv", "merge", "split", "dedupe", "recalc", "encrypt",
-      "decrypt", "createWriter", "workbook.save"]);
+      "decrypt", "createWriter", "fill", "renderImage", "workbook.save", "sheet.renderImage"]);
     function permissions(operation) {
       if (operation === "view" || operation.startsWith("view.")) return ["files", "ui"];
       return WRITES.has(operation) || operation.startsWith("writer.") ? ["files", "files.write"] : ["files"];
     }
     // Rhino's XlsxJsValues.takeProgress: only the last argument, unless it is a row argument, may carry `onProgress`; the key
     // stays here (the host does not know it), and only the methods that report progress call it (D47).
-    const ROWS = {write: 1, writeAll: 1, append: 1, view: 0, "sheet.setRows": 1, "sheet.append": 0, "writer.addRows": 0};
+    const ROWS = {write: 1, writeAll: 1, append: 1, view: 0, renderImage: 0, "sheet.setRows": 1, "sheet.append": 0, "writer.addRows": 0};
     const PROGRESS = new Set(["write", "writeAll", "append", "convert", "toCsv", "merge", "split", "dedupe", "recalc", "encrypt",
-      "decrypt", "sniff", "workbook.save", "writer.close"]);
+      "decrypt", "sniff", "fill", "renderImage", "workbook.save", "sheet.renderImage", "writer.close"]);
     function takeProgress(operation, args) {
       const last = args.length - 1;
       if (last < 0 || ROWS[operation] === last || !plain(args[last]) || !own(args[last], "onProgress")) return null;
@@ -26426,13 +26433,14 @@ std::string buildEmbeddedScriptExecutionSource(
     // Sheet: `sheet.<name>` operations of its id; `name` follows renames, `properties()` answers the live `{ name, index,
     // rows, cols, dimension }`. As Rhino's live getters (Q110 (b)), each read of `index` / `rows` / `cols` / `dimension`
     // asks the plugin again, after the calls before it, and answers a Promise of that figure; a read nobody awaits does
-    // not end the script with an unhandled rejection.
+    // not end the script with an unhandled rejection. The last row holds the contract version 2 members (P11.2).
     const SHEET = [["read", 0, 1], ["cell", 1, 3], ["set", 2, 2], ["setRows", 2, 3], ["append", 1, 1], ["insertRows", 1, 2],
       ["deleteRows", 1, 2], ["insertColumns", 1, 2], ["deleteColumns", 1, 2], ["clear", 0, 1], ["setStyle", 2, 2],
       ["setColumnWidth", 2, 2], ["setRowHeight", 2, 2], ["merge", 1, 1], ["unmerge", 1, 1], ["merges", 0, 0], ["freeze", 1, 2],
       ["autoFilter", 1, 1], ["setHyperlink", 2, 3], ["setComment", 2, 3], ["addImage", 2, 2], ["addConditionalFormat", 2, 2],
       ["conditionalFormats", 0, 0], ["addValidation", 2, 2], ["validations", 0, 0], ["clearRules", 1, 1], ["find", 1, 2],
-      ["sort", 1, 2]];
+      ["sort", 1, 2],
+      ["renderImage", 0, 2], ["addChart", 1, 1], ["charts", 0, 0], ["removeChart", 1, 1], ["updateChart", 2, 2]];
     const SHEET_LIVE = ["index", "rows", "cols", "dimension"];
     function sheetOf(reference, owner) {
       const known = objects.get(reference.id);
@@ -26451,7 +26459,8 @@ std::string buildEmbeddedScriptExecutionSource(
       }
       for (const [name, min, max] of SHEET) {
         for (const suffix of SUFFIXES) {
-          sheet[name + suffix] = named(name + suffix, (...args) => invoke("sheet." + name, "Sheet." + name + suffix, min, max, args, options()));
+          sheet[name + suffix] = named(name + suffix, (...args) =>
+            invoke("sheet." + name, "Sheet." + name + suffix, min, max, args, options(name === "renderImage" ? {wrap: image} : undefined)));
         }
       }
       for (const suffix of SUFFIXES) {
@@ -26478,7 +26487,8 @@ std::string buildEmbeddedScriptExecutionSource(
     // but the idempotent `abort` fails at once with `rowCount` unchanged (buffered rows stay counted and never leave).
     // Calls the script did not await keep the order of its rows (Q104 (b)): a send takes, when its turn came, the rows added
     // before it that the plugin has not accepted, so rows a failed or cancelled send left go first and to the sheet they were
-    // added for, and a cancelled send counts what the host had taken, as a failed one does.
+    // added for, and a cancelled send counts what the host had taken, as a failed one does. `addChart` (contract version 2)
+    // sends the waiting rows first, as `addSheet` does, so its anchor sees every row added before.
     const WRITER_ROWS = 1000;
     function writerOf(reference, epoch) {
       const known = objects.get(reference.id);
@@ -26554,6 +26564,10 @@ std::string buildEmbeddedScriptExecutionSource(
           if (isClosed()) return resolved(null);
           owner.closed = true;
           return invoke("writer.abort", label, 0, 0, args, options({always: drop}));
+        },
+        addChart: label => (...args) => {
+          const sending = send();
+          return invoke("writer.addChart", label, 1, 1, args, options({guard, before: ahead(sending)}));
         }
       };
       for (const [name, make] of Object.entries(METHODS)) {
@@ -26664,16 +26678,16 @@ std::string buildEmbeddedScriptExecutionSource(
       session.toString = named("toString", () => "SheetViewSession { " + (state.closed ? "closed" : "open") + " }");
       return Object.freeze(session);
     }
-    // The module table of Rhino's `xlsx` (appendix B.1) with its argument counts; each name but `isAvailable` has an
-    // `xxxAsync` twin.
+    // The module table of Rhino's `xlsx` (appendix B.1, the contract version 2 methods of B.9 / B.10 last) with its argument
+    // counts; each name but `isAvailable` has an `xxxAsync` twin.
     const MODULE = [["isAvailable", 0, 0], ["info", 1, 2], ["sheetNames", 1, 2], ["read", 1, 2], ["readAll", 1, 2], ["write", 2, 3],
       ["writeAll", 2, 3], ["append", 2, 3], ["convert", 1, 3], ["toCsv", 1, 3], ["merge", 1, 3], ["split", 1, 3], ["dedupe", 1, 3],
       ["recalc", 1, 2], ["encrypt", 1, 3], ["decrypt", 1, 3], ["sniff", 1, 2], ["open", 1, 2], ["create", 0, 1], ["createWriter", 1, 2],
-      ["view", 1, 2]];
+      ["view", 1, 2], ["fill", 3, 4], ["renderImage", 1, 3]];
     const api = {XlsxError};
     for (const [name, min, max] of MODULE) {
       const wrap = name === "open" || name === "create" ? (value, record) => workbookOf(value, record.epoch)
-        : name === "createWriter" ? (value, record) => writerOf(value, record.epoch) : null;
+        : name === "createWriter" ? (value, record) => writerOf(value, record.epoch) : name === "renderImage" ? image : null;
       for (const suffix of name === "isAvailable" ? [""] : SUFFIXES) {
         api[name + suffix] = named(name + suffix, (...args) => invoke(name, "xlsx." + name + suffix, min, max, args, {wrap}));
       }
