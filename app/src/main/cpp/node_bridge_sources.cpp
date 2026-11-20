@@ -26031,6 +26031,10 @@ std::string buildEmbeddedScriptExecutionSource(
       const message = value && value.message !== undefined ? String(value.message) : String(value);
       const error = new XlsxError(message, String(value?.code || "INTERNAL").replace(/^ERR_AUTOJS6_XLSX_/, ""));
       for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      // The details of Rhino's XlsxError when the host knows them (D427): cause, sheet and ref, and maxScale, the largest
+      // scale at which a render beyond the ceilings fits one image (3-Tally Sheet Q228 (a)). An older host sends none.
+      for (const key of ["cause", "sheet", "ref"]) if (typeof value?.[key] === "string") error[key] = value[key];
+      if (Number.isFinite(value?.maxScale)) error.maxScale = value.maxScale;
       if (Number.isSafeInteger(value?.acceptedRows) && value.acceptedRows >= 0) accepted.set(error, value.acceptedRows);
       return error;
     }

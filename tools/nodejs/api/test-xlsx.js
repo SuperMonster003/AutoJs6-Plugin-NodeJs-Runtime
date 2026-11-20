@@ -310,6 +310,20 @@ test('rejections and request failures answer XlsxError with the Rhino code and k
     && error.missingCapabilities[0] === 'files.write');
 });
 
+test('rejections keep the details of Rhino XlsxError: cause, sheet, ref and the maxScale of a render beyond the ceilings (3-Tally Sheet Q228 (a), D427)', async () => {
+  const f = fixture({start: ({name, reply}) => {
+    if (name === 'renderImage') { reply('reject', {code: 'LIMIT_EXCEEDED', message: 'the largest scale that fits is 0.36', maxScale: 0.36}); return true; }
+    if (name === 'recalc') { reply('reject', {code: 'FORMULA_ERROR', message: '#DIV/0!', cause: 'ArithmeticException', sheet: 'Data', ref: 'B2'}); return true; }
+    if (name === 'info') { reply('reject', {code: 'LIMIT_EXCEEDED', message: 'old host'}); return true; }
+  }});
+  await assert.rejects(f.xlsx.renderImage('a.xlsx', 'a.png', {scale: 4}), error => error instanceof f.xlsx.XlsxError && error.code === 'LIMIT_EXCEEDED'
+    && error.maxScale === 0.36 && Object.keys(error).includes('maxScale'));
+  await assert.rejects(f.xlsx.recalc('a.xlsx'), error => error.code === 'FORMULA_ERROR' && error.cause === 'ArithmeticException' && error.sheet === 'Data'
+    && error.ref === 'B2' && !('maxScale' in error));
+  // A host without the fields (6.8.1 builds before Q228) leaves them undefined. zh-CN: 没有这些字段的宿主不设置它们.
+  await assert.rejects(f.xlsx.info('a.xlsx'), error => error.code === 'LIMIT_EXCEEDED' && !('maxScale' in error) && error.cause === undefined);
+});
+
 test('open answers a frozen Workbook whose sheet / addSheet / copySheet answer Sheets; names follow renames and removals', async () => {
   const f = fixture({start: ({name, input, reply}) => {
     if (name === 'workbook.save') { reply('progress', {percent: 50}); reply('resolve', {path: input[1] || '/sdcard/a.xlsx', sizeBytes: 9}); return true; }
