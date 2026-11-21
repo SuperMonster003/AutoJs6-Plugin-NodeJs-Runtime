@@ -43,6 +43,15 @@ final class PluginNodeBridgeFileTransportSession implements NativeNodeEmbeddedRu
     private static final int DRAIN_ITERATIONS = 20;
     /** Bodies and messages above this size leave the JSON and travel as a descriptor (M20.2 batch 14). */
     static final long UPLOAD_INLINE_MAX_BYTES = 262_144L;
+    /** The host's argument file channel offer is a small JSON object (3-Paper PDF Q320 (c)). */
+    static final int MAX_ARGS_UPLOAD_OFFER_CHARS = 16 * 1024;
+    /**
+     * The pid of the process that owns a session directory; a later session removes directories whose process is gone
+     * (3-Paper PDF Q320 (c): the argument files of a killed runtime).
+     */
+    static final String OWNER_FILE_NAME = ".owner";
+    /** Session directories without an owner file (written by earlier versions) are removed once this old. */
+    static final long UNOWNED_STALE_MILLIS = 60L * 60L * 1000L;
 
     private final File root;
     private final String executionId;
@@ -70,6 +79,7 @@ final class PluginNodeBridgeFileTransportSession implements NativeNodeEmbeddedRu
     private volatile String transport;
     private boolean nativeInstalled;
     private volatile boolean uploadTransportEnabled;
+    private volatile String argsUploadJson;
     private volatile String javaInteropPolicyJson;
 
     PluginNodeBridgeFileTransportSession(
@@ -137,6 +147,11 @@ final class PluginNodeBridgeFileTransportSession implements NativeNodeEmbeddedRu
         uploadTransportEnabled = hostBrokerInfo != null
                 && NodeJsRuntimeContract.BRIDGE_REQUEST_BINARY_TRANSPORT_PFD.equals(
                         hostBrokerInfo.getString(NodeJsRuntimeContract.KEY_BRIDGE_REQUEST_BINARY_TRANSPORT));
+        // 3-Paper PDF Q320 (c): arguments above an operation's inline ceiling ride on the same upload directory, for the
+        // operations the host lists. Hosts without the channel publish nothing and calls stay inline.
+        argsUploadJson = uploadTransportEnabled
+                ? argsUploadOffer(hostBrokerInfo.getString(NodeJsRuntimeContract.KEY_BRIDGE_ARGS_UPLOAD_JSON))
+                : null;
         // M20.2 batch 15: the host publishes its Java interop allowlist; the runtime shows it as java.policy.
         javaInteropPolicyJson = hostBrokerInfo == null
                 ? null
@@ -155,6 +170,9 @@ final class PluginNodeBridgeFileTransportSession implements NativeNodeEmbeddedRu
             if (uploadTransportEnabled) {
                 config.put("uploadDir", uploadDir.getAbsolutePath())
                         .put("uploadInlineMaxBytes", UPLOAD_INLINE_MAX_BYTES);
+                if (argsUploadJson != null) {
+                    config.put("argsUpload", new JSONObject(argsUploadJson));
+                }
             }
             if (javaInteropPolicyJson != null && !javaInteropPolicyJson.isEmpty()) {
                 try {
@@ -170,6 +188,7 @@ final class PluginNodeBridgeFileTransportSession implements NativeNodeEmbeddedRu
     }
 
     void start(Context context) {
+        markOwnerAndPruneStaleSessions();
         if (uploadTransportEnabled) {
             deleteRecursively(uploadDir);
             uploadDir.mkdirs();
@@ -187,7 +206,116 @@ final class PluginNodeBridgeFileTransportSession implements NativeNodeEmbeddedRu
     }
 
     void start() {
+        markOwnerAndPruneStaleSessions();
         useFileTransport();
+    }
+
+    /**
+     * 3-Paper PDF Q320 (c): the host's offer of the argument file channel, kept only when it has the expected shape
+     * ({@code {"version":1,"operations":{...}}}); null otherwise, which keeps every call inline.
+     */
+    static String argsUploadOffer(String json) {
+        if (json == null || json.isEmpty() || json.length() > MAX_ARGS_UPLOAD_OFFER_CHARS) {
+            return null;
+        }
+        try {
+            JSONObject offer = new JSONObject(json);
+            if (offer.optInt("version", -1) != NodeJsRuntimeContract.BRIDGE_ARGS_UPLOAD_VERSION
+                    || offer.optJSONObject("operations") == null) {
+                return null;
+            }
+            return offer.toString();
+        } catch (JSONException ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Records this process as the owner of the session directory and removes the directories of runtime processes that are
+     * gone (a killed slot leaves its request, response and upload files behind). Several runtime processes share the cache
+     * directory, so only directories whose owner process no longer runs this package are removed.
+     */
+    private void markOwnerAndPruneStaleSessions() {
+        try {
+            pruneStaleSessions(root.getParentFile(), root, ownPackageName(), System.currentTimeMillis());
+            root.mkdirs();
+            writeText(new File(root, OWNER_FILE_NAME), Integer.toString(android.os.Process.myPid()));
+        } catch (Throwable error) {
+            Log.w(TAG, "Live bridge session directories could not be checked.", error);
+        }
+    }
+
+    /** Removes the session directories under {@code parent} other than {@code current} whose owner process is gone. */
+    static int pruneStaleSessions(File parent, File current, String ownPackage, long now) {
+        if (parent == null || ownPackage == null || ownPackage.isEmpty()) {
+            return 0;
+        }
+        File[] children = parent.listFiles(File::isDirectory);
+        if (children == null) {
+            return 0;
+        }
+        int removed = 0;
+        for (File child : children) {
+            if (child.equals(current)) {
+                continue;
+            }
+            File owner = new File(child, OWNER_FILE_NAME);
+            boolean stale;
+            if (owner.isFile()) {
+                String pid;
+                try {
+                    pid = readText(owner).trim();
+                } catch (IOException ignored) {
+                    pid = "";
+                }
+                stale = !processRunsPackage(pid, ownPackage);
+            } else {
+                stale = now - child.lastModified() > UNOWNED_STALE_MILLIS;
+            }
+            if (stale) {
+                deleteRecursively(child);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /** Whether process {@code pid} is a process of {@code ownPackage} ({@code /proc/<pid>/cmdline} is the process name). */
+    static boolean processRunsPackage(String pid, String ownPackage) {
+        if (pid == null || !pid.matches("[0-9]{1,10}")) {
+            return false;
+        }
+        String name = processName("/proc/" + pid + "/cmdline");
+        return name != null && (name.equals(ownPackage) || name.startsWith(ownPackage + ":"));
+    }
+
+    /** The package part of this process's name, or null where {@code /proc} is not readable. */
+    private static String ownPackageName() {
+        String name = processName("/proc/self/cmdline");
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        int colon = name.indexOf(':');
+        return colon > 0 ? name.substring(0, colon) : name;
+    }
+
+    private static String processName(String cmdlinePath) {
+        // /proc files report a length of 0, so read up to the end instead of by length.
+        try (FileInputStream input = new FileInputStream(cmdlinePath)) {
+            byte[] buffer = new byte[256];
+            int length = 0;
+            int read;
+            while (length < buffer.length && (read = input.read(buffer, length, buffer.length - length)) > 0) {
+                length += read;
+            }
+            int end = 0;
+            while (end < length && buffer[end] != 0) {
+                end++;
+            }
+            return new String(buffer, 0, end, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException ignored) {
+            return null;
+        }
     }
 
     @Override

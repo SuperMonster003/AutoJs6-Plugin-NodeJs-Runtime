@@ -5867,6 +5867,11 @@ std::string buildEmbeddedScriptExecutionSource(
       clearTimeout(record.timeout);
       record.timeout = null;
     }
+    if (record.argsUpload) {
+      // 3-Paper PDF Q320 (c): the argument file of this call is done once the call settles, whatever the outcome.
+      __autojs6_bridge_upload_release(record.argsUpload);
+      record.argsUpload = null;
+    }
     if (typeof record.cleanup === "function") {
       try {
         record.cleanup();
@@ -6318,6 +6323,8 @@ std::string buildEmbeddedScriptExecutionSource(
       const uploadInlineMaxBytes = Number(parsed.uploadInlineMaxBytes);
       // M20.2 batch 15: the host Java interop allowlist, as published by getBrokerInfo().
       const javaInteropPolicy = __autojs6_java_policy_from_config(parsed.javaInteropPolicy);
+      // 3-Paper PDF Q320 (c): the argument file channel the host offers (bridgeArgsUploadJson), forwarded by the service.
+      const argsUpload = __autojs6_bridge_args_upload_from_config(parsed.argsUpload, uploadDir);
       __autojs6_bridge_live_config_cache = Object.freeze({
         transport: parsed.transport === "file" ? "file" : "jni",
         requestDir,
@@ -6325,6 +6332,7 @@ std::string buildEmbeddedScriptExecutionSource(
         pollIntervalMs: Math.max(5, Math.min(pollIntervalMs, 250)),
         uploadDir,
         uploadInlineMaxBytes: Number.isFinite(uploadInlineMaxBytes) && uploadInlineMaxBytes >= 0 ? Math.floor(uploadInlineMaxBytes) : 262144,
+        argsUpload,
         javaInteropPolicy
       });
       return __autojs6_bridge_live_config_cache;
@@ -6361,6 +6369,73 @@ std::string buildEmbeddedScriptExecutionSource(
     fs.mkdirSync(config.uploadDir, { recursive: true });
     fs.writeFileSync(uploadPath, bytes);
     return Object.freeze({ path: uploadPath, byteCount: bytes.byteLength });
+  }
+  // 3-Paper PDF Q320 (c): the operations whose arguments may travel through the session upload directory, with their
+  // inline and file ceilings ({ "pdf.start": { inlineMaxBytes, maxBytes } }); null when the host offers none.
+  function __autojs6_bridge_args_upload_from_config(value, uploadDir) {
+    if (!uploadDir || !value || typeof value !== "object" || value.version !== 1 || !value.operations || typeof value.operations !== "object") {
+      return null;
+    }
+    const operations = Object.create(null);
+    for (const key of Object.keys(value.operations)) {
+      const limits = value.operations[key];
+      const inlineMaxBytes = Number(limits && limits.inlineMaxBytes);
+      const maxBytes = Number(limits && limits.maxBytes);
+      if (Number.isSafeInteger(inlineMaxBytes) && Number.isSafeInteger(maxBytes) && inlineMaxBytes > 0 && maxBytes > inlineMaxBytes) {
+        operations[key] = Object.freeze({ inlineMaxBytes, maxBytes });
+      }
+    }
+    return Object.keys(operations).length > 0 ? Object.freeze({ operations: Object.freeze(operations) }) : null;
+  }
+  let __autojs6_bridge_args_upload_sequence = 0;
+  // 3-Paper PDF Q320 (c): the arguments of an operation the host lists travel as a session upload file once their UTF-8
+  // JSON exceeds the operation's inline ceiling. The plugin service hands the file to the host as a read-only descriptor
+  // and the host reads the arguments back before it checks the call, so nothing else changes for the script. Returns
+  // null for an inline call; throws above the file ceiling (no file is written) or when the file cannot be written.
+  function __autojs6_bridge_args_upload(request) {
+    const config = __autojs6_bridge_live_config();
+    const operations = config && config.argsUpload ? config.argsUpload.operations : null;
+    const limits = operations ? operations[request.module + "." + request.method] : undefined;
+    if (!limits) {
+      return null;
+    }
+    const json = JSON.stringify(request.args);
+    const byteCount = Buffer.byteLength(json, "utf8");
+    if (byteCount <= limits.inlineMaxBytes) {
+      return null;
+    }
+    const label = request.module + "." + request.method;
+    if (byteCount > limits.maxBytes) {
+      throw __autojs6_bridge_error(
+        "AutoJs6 bridge arguments of " + label + " are " + byteCount + " bytes, above the " + limits.maxBytes +
+          "-byte limit of the argument file channel.",
+        "ERR_AUTOJS6_BRIDGE_RESOURCE_LIMIT",
+        request.module,
+        request.method
+      );
+    }
+    const fs = __autojs6_fs_module();
+    if (!fs || typeof fs.writeFileSync !== "function") {
+      return null;
+    }
+    __autojs6_bridge_args_upload_sequence += 1;
+    const uploadPath = String(config.uploadDir) + "/args-" + __autojs6_bridge_args_upload_sequence + "-" + Date.now().toString(36) + ".json";
+    try {
+      fs.mkdirSync(config.uploadDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(uploadPath, json, { encoding: "utf8", mode: 0o600 });
+    } catch (error) {
+      try {
+        fs.unlinkSync(uploadPath);
+      } catch (_) {}
+      throw __autojs6_bridge_error(
+        "AutoJs6 could not write the arguments of " + label + " to the argument file channel: " +
+          (error && error.message ? String(error.message) : String(error)),
+        "ERR_AUTOJS6_BRIDGE_RESOURCE_LIMIT",
+        request.module,
+        request.method
+      );
+    }
+    return Object.freeze({ path: uploadPath, byteCount });
   }
   function __autojs6_bridge_upload_release(upload) {
     if (!upload || !upload.path) {
@@ -36231,6 +36306,19 @@ std::string buildEmbeddedScriptExecutionSource(
       // M20.2 batch 14: the plugin service turns this file into a descriptor for the host.
       request.upload = { path: String(opts.upload.path), byteCount: Number(opts.upload.byteCount) };
     }
+    let argsUpload = null;
+    if (!request.upload) {
+      try {
+        argsUpload = __autojs6_bridge_args_upload(request);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (argsUpload) {
+        request.args = [];
+        request.argsUpload = true;
+        request.upload = { path: argsUpload.path, byteCount: argsUpload.byteCount };
+      }
+    }
     const eventMethod = { sensors: "subscribe", websocket: "connect", ui: "showLayout", "ui.overlay": "show", input_observer: "observeKeys" };
     if ((moduleValue === "image" || moduleValue === "images") && ["toBytes", "compressToBytes", "quantize"].includes(methodValue)) request.binary = true;
     // Controlled fetch bodies come back through the same descriptor channel as image bytes
@@ -36249,6 +36337,7 @@ std::string buildEmbeddedScriptExecutionSource(
         reject,
         timeout: null,
         cleanup: null,
+        argsUpload,
         dispatched: false,
         settled: false,
         startedAtMs: Date.now()
