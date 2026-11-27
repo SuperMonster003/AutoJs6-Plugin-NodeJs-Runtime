@@ -24,6 +24,7 @@
 * `修復` 指令碼經由 process.binding('inspector') 能在 127.0.0.1 以外的網路位址監聽偵錯連接埠, waitForDebugger 會讓指令碼一直卡住, callAndPauseOnStart 傳錯參數會讓處理程序當機的問題
 * `優化` video / audio 的 TypeScript 宣告逐項對照 3-Slate Studio 的選項: 每個方法的選項, 傳回值與時間軸 (compose) 的欄位都有確切型別, 編輯器能提示並檢查; 外掛不支援的寫法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字串) 不再出現在宣告中, flip 可取 both; video.record 未指定尺寸時依裝置的 H.264 編碼器能力取預設尺寸
 * `優化` images.getScreenCaptureOptions 的 TypeScript 宣告增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他指令碼, 執行或網頁共用螢幕擷取工作階段, 以及工作階段目前的參與者數
+* `優化` 在 AutoJs6 6.8.1 或以上產生的打包應用中, gallery, camera, terminal, installer, plugins.tools 與 yolo 模組無法使用 (這些模組只在 AutoJs6 中提供), Node.js 與 Worker 的行為與 AutoJs6 指令碼一致: isAvailable 傳回 false, terminal.state 傳回 'unavailable', installer.status 傳回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 傳回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關
 
 # v2.1.0
 

@@ -144,6 +144,7 @@ console.log("AutoJs6 Node.js runtime");
 * `修復` 腳本經 process.binding('inspector') 能在 127.0.0.1 以外的網絡地址監聽調試端口, waitForDebugger 會令腳本一直卡住, callAndPauseOnStart 傳錯參數會令進程崩潰的問題
 * `優化` video / audio 的 TypeScript 聲明逐項對照 3-Slate Studio 的選項: 每個方法的選項, 返回值與時間線 (compose) 的欄位都有確切類型, 編輯器能提示並檢查; 插件不支援的寫法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字串) 不再出現在聲明中, flip 可取 both; video.record 不指定尺寸時按裝置的 H.264 編碼器能力取預設尺寸
 * `優化` images.getScreenCaptureOptions 的 TypeScript 聲明增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他腳本, 執行或網頁共用屏幕捕獲會話, 以及會話當前的參與者數
+* `優化` 在 AutoJs6 6.8.1 或以上生成的打包應用中, gallery, camera, terminal, installer, plugins.tools 與 yolo 模組不可用 (這些模組只在 AutoJs6 中提供), Node.js 與 Worker 的行為與 AutoJs6 腳本一致: isAvailable 返回 false, terminal.state 返回 'unavailable', installer.status 返回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 返回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應插件無關
 
 # v2.1.0
 

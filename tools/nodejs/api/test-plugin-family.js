@@ -275,3 +275,18 @@ test('the Worker table and the module tables list the facades', () => {
   assert(source.includes('__autojs6_create_plugin_family.toString() + ", " + __autojs6_create_camera.toString() + ", " + __autojs6_create_media_studio.toString() + ", " + __autojs6_create_pdf.toString() + ", "'));
   for (const module of ['gallery', 'batch_rename']) assert(source.includes(`message.module==="${module}" && message.method==="open"`));
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D65) has no gallery module: the host answers every request with
+// ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE. isAvailable answers false there, as Rhino's placeholder does; the rest rejects.
+test('a packaged application answers gallery.isAvailable false and rejects the other members', async () => {
+  const unavailable = Object.assign(new Error('gallery is only available in AutoJs6'), {code: 'ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE'});
+  const {gallery} = create(() => Promise.reject(unavailable), EventEmitter);
+  assert.equal(await gallery.isAvailable(), false);
+  assert.equal(await gallery.isAvailableAsync(), false);
+  await assert.rejects(gallery.pick(), error => error instanceof gallery.GalleryError && error.code === 'PACKAGED_APP_UNAVAILABLE');
+  await assert.rejects(gallery.convert('a.png', {format: 'webp'}), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  await assert.rejects(gallery.view('a.png'), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  // Other failures of isAvailable still reject.
+  const other = create(() => Promise.reject(Object.assign(new Error('late'), {code: 'ERR_AUTOJS6_GALLERY_INTERNAL'})), EventEmitter).gallery;
+  await assert.rejects(other.isAvailable(), {code: 'INTERNAL'});
+});

@@ -299,3 +299,28 @@ test('CJS, ESM and nested Workers get the system modules and engines',async()=>{
  assert(calls.some(c=>c[0]==='autojs'&&c[1]==='isRootAvailable'));
  assert(calls.some(c=>c[0]==='autojs6:worker-module:engines'&&c[1]==='all'));
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D64 / D65) has no installer and no plugins.tools: the host answers every
+// installer route with the InstallerError fields of PACKAGED_APP_UNAVAILABLE and every plugins.tools call with
+// ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE. The status queries answer Rhino's placeholder values there.
+test('a packaged application answers the installer and plugins.tools status queries as Rhino placeholders do',async()=>{
+ const refused=method=>({error:{code:'PACKAGED_APP_UNAVAILABLE',message:'installer.'+method+' is only available in AutoJs6',retryable:false,status:null,systemMessage:null,packageName:null,authorizer:null}});
+ const tools=()=>{throw Object.assign(new Error('plugins.tools.list is only available in AutoJs6'),{code:'ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE'});};
+ const {system}=fake({'installer.isAvailable':refused('isAvailable'),'installer.status':refused('status'),'installer.install':refused('install'),
+  'installer.users':refused('users'),'plugin_tools.list':tools,'plugin_tools.invoke':tools});
+ const {installer,plugins}=system;
+ assert.equal(await installer.isAvailable(),false);
+ assert.deepEqual({...await installer.status},{available:false,reason:'installer.status is only available in AutoJs6'});
+ assert.deepEqual([...await installer.authorizer.available],[]);
+ await assert.rejects(installer.install('a.apk'),error=>error instanceof installer.InstallerError&&error.code==='PACKAGED_APP_UNAVAILABLE'&&error.retryable===false);
+ await assert.rejects(installer.users(),{code:'PACKAGED_APP_UNAVAILABLE'});
+ assert.deepEqual([...await plugins.tools.list()],[]);
+ assert.deepEqual([...await plugins.tools.providers()],[]);
+ await assert.rejects(plugins.tools.call('a',{}),{code:'ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE'});
+ // Other failures of the status queries still reject.
+ const other=fake({'installer.status':{error:{code:'IO',message:'late'}},'installer.isAvailable':{error:{code:'IO',message:'late'}},
+  'plugin_tools.list':()=>{throw Object.assign(new Error('late'),{code:'ERR_AUTOJS6_PLUGIN_TOOLS_INTERNAL'});}}).system;
+ await assert.rejects(Promise.resolve(other.installer.status),{code:'IO'});
+ await assert.rejects(other.installer.isAvailable(),{code:'IO'});
+ await assert.rejects(other.plugins.tools.list(),{code:'ERR_AUTOJS6_PLUGIN_TOOLS_INTERNAL'});
+});

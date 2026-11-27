@@ -278,3 +278,20 @@ test('CJS, ESM and nested Workers get floaty / web / terminal, toast, console in
  assert(!fs.readdirSync(directory).some(name=>name!=='preload.cjs'));
  fs.rmSync(directory,{recursive:true,force:true});
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D65) has no terminal module: the host answers every call with a
+// TerminalError of code PACKAGED_APP_UNAVAILABLE. state and isAvailable answer "unavailable" and false there, as Rhino's
+// placeholder does; the rest rejects.
+test('a packaged application answers terminal.state "unavailable", isAvailable false and rejects the rest',async()=>{
+ const unavailable=()=>{throw Object.assign(new Error('terminal is only available in AutoJs6'),{code:'PACKAGED_APP_UNAVAILABLE',name:'TerminalError'});};
+ const h=fake({'terminal.state':unavailable,'terminal.isAvailable':unavailable,'terminal.open':unavailable,'terminal.sessions':unavailable,'terminal.exec':unavailable});
+ const {terminal}=createUi(h.call).__autojs6Family({});
+ assert.equal(await terminal.state(),'unavailable');
+ assert.equal(await terminal.isAvailable(),false);
+ assert.equal(await terminal.isAvailableAsync(),false);
+ for(const [name,run] of [['open',()=>terminal.open({})],['sessions',()=>terminal.sessions()],['exec',()=>terminal.exec('echo 1')]])
+  await assert.rejects(run(),error=>error instanceof terminal.TerminalError&&error.code==='PACKAGED_APP_UNAVAILABLE',name);
+ // Other failures still reject.
+ const other=createUi(fake({'terminal.state':()=>{throw Object.assign(new Error('late'),{code:'TIMEOUT'});}}).call).__autojs6Family({}).terminal;
+ await assert.rejects(other.state(),{code:'TIMEOUT'});
+});

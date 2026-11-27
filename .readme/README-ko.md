@@ -144,6 +144,7 @@ AutoJs6 플러그인 센터에서 플러그인을 설치하고 활성화한 뒤 
 * `수정` 스크립트가 process.binding('inspector')를 통해 127.0.0.1 외의 네트워크 주소에서 디버그 포트를 수신할 수 있고, waitForDebugger가 스크립트를 무기한 멈추게 하며, callAndPauseOnStart에 잘못된 인수를 넘기면 프로세스가 충돌하던 문제
 * `개선` video / audio의 TypeScript 선언을 3-Slate Studio 옵션과 항목별로 대조: 각 메서드의 옵션, 반환값, 타임라인 (compose) 필드에 정확한 타입이 지정되어 편집기에서 자동 완성과 검사가 가능; 플러그인이 받지 않는 형식 (frames의 webp 형식, frame / thumbnail의 height, toGif의 dither 문자열)은 선언에서 제거하고 flip에 both 추가; video.record는 크기를 지정하지 않으면 기기의 H.264 인코더 성능에 맞춘 기본 크기를 사용
 * `개선` images.getScreenCaptureOptions의 TypeScript 선언에 shared와 participants 속성 추가 (AutoJs6 6.8.1 이상 필요), 이번 실행이 다른 스크립트, 실행 또는 웹 페이지와 화면 캡처 세션을 공유하는지 여부와 세션의 현재 참여자 수를 나타냄
+* `개선` AutoJs6 6.8.1 이상으로 생성한 패키지 앱에서는 gallery, camera, terminal, installer, plugins.tools 및 yolo 모듈을 사용할 수 없으며 (이 모듈들은 AutoJs6에서만 제공), Node.js와 Worker는 AutoJs6 스크립트와 동일하게 동작함: isAvailable은 false, terminal.state는 'unavailable', installer.status는 {available: false, reason}, installer.authorizer.available과 plugins.tools.list / providers는 빈 배열을 반환하고, 그 밖의 메서드는 PACKAGED_APP_UNAVAILABLE로 거부함; 기기에 해당 플러그인이 설치되어 있는지와 관계없음
 
 # v2.1.0
 

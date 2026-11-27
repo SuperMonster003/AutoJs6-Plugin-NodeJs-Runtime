@@ -26,6 +26,16 @@ message, request ID, and execution ID when reporting a failure.
   Default pool waiting is unlimited.
 - **ERR_AUTOJS6_NODE_QUEUE_FULL**, **ERR_AUTOJS6_NODE_QUEUE_TIMEOUT**,
   **ERR_AUTOJS6_NODE_QUEUE_CANCELLED**: queue policy ended the request.
+- **PACKAGED_APP_UNAVAILABLE**, **ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE**,
+  **ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE**,
+  **ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE**: the script runs in a packaged
+  application (AutoJs6 6.8.1 or later), which has no gallery, camera, terminal,
+  installer, plugins.tools or yolo module, whether or not the plugin is installed.
+  GalleryError, CameraError, TerminalError and InstallerError carry the code
+  `PACKAGED_APP_UNAVAILABLE`, as does the yolo.load rejection. The status queries do
+  not reject: isAvailable answers false, terminal.state `"unavailable"`,
+  installer.status `{ available: false, reason }`, installer.authorizer.available and
+  plugins.tools.list / providers `[]` (Node 2.2.0, Bun 0.23.0).
 
 ## Bridge and Capability
 

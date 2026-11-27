@@ -27,7 +27,8 @@
       ],
       "improvement": [
         "تمت مطابقة تعريفات TypeScript لـ video / audio مع خيارات 3-Slate Studio بندا بندا: لخيارات كل طريقة ونتائجها ولحقول المخطط الزمني في compose أنواع دقيقة يستطيع المحرر اقتراحها والتحقق منها; وحذفت من التعريفات الصيغ التي لا تقبلها الإضافة (صيغة webp في frames, و height في frame / thumbnail, وسلسلة dither في toGif), وأصبح flip يقبل both; وعند عدم تحديد الحجم يأخذ video.record حجما افتراضيا يناسب مرمزات H.264 في الجهاز",
-        "يتضمن تعريف TypeScript لـ images.getScreenCaptureOptions الآن الخاصيتين shared و participants (يتطلب AutoJs6 6.8.1 أو أحدث), وهما تبينان ما إذا كان هذا التنفيذ يتشارك جلسة التقاط الشاشة مع سكربتات أو عمليات تنفيذ أو صفحات ويب أخرى وعدد المشاركين الحاليين في الجلسة"
+        "يتضمن تعريف TypeScript لـ images.getScreenCaptureOptions الآن الخاصيتين shared و participants (يتطلب AutoJs6 6.8.1 أو أحدث), وهما تبينان ما إذا كان هذا التنفيذ يتشارك جلسة التقاط الشاشة مع سكربتات أو عمليات تنفيذ أو صفحات ويب أخرى وعدد المشاركين الحاليين في الجلسة",
+        "في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث لا تتوفر الوحدات gallery و camera و terminal و installer و plugins.tools و yolo (فهي متاحة في AutoJs6 فقط), ويتصرف Node.js و Worker كما تتصرف سكربتات AutoJs6: تعيد isAvailable القيمة false, وتعيد terminal.state القيمة 'unavailable', وتعيد installer.status القيمة {available: false, reason}, وتعيد installer.authorizer.available و plugins.tools.list / providers مصفوفة فارغة, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا"
       ]
     },
     "v2.1.0": {

@@ -144,6 +144,7 @@ AutoJs6 プラグインセンターでプラグインをインストールして
 * `修正` process.binding('inspector') を通じてスクリプトが 127.0.0.1 以外のネットワークアドレスでデバッグポートを待ち受けでき, waitForDebugger でスクリプトが止まったままになり, callAndPauseOnStart に誤った引数を渡すとプロセスがクラッシュする問題
 * `改善` video / audio の TypeScript 宣言を 3-Slate Studio のオプションと項目ごとに照合: 各メソッドのオプション, 戻り値, タイムライン (compose) のフィールドに正確な型が付き, エディターで補完とチェックができる; プラグインが受け付けない書き方 (frames の webp 形式, frame / thumbnail の height, toGif の dither 文字列) は宣言から削除し, flip に both を追加; video.record はサイズを指定しないとき端末の H.264 エンコーダーの能力に合わせた既定サイズを使う
 * `改善` images.getScreenCaptureOptions の TypeScript 宣言に shared と participants プロパティを追加 (AutoJs6 6.8.1 以降が必要), この実行が他のスクリプト, 実行, Web ページと画面キャプチャセッションを共有しているかどうかと, セッションの現在の参加者数を示す
+* `改善` AutoJs6 6.8.1 以降で生成したパッケージアプリでは gallery, camera, terminal, installer, plugins.tools, yolo モジュールを使用できず (これらは AutoJs6 でのみ提供), Node.js と Worker は AutoJs6 スクリプトと同じ動作になる: isAvailable は false, terminal.state は 'unavailable', installer.status は {available: false, reason}, installer.authorizer.available と plugins.tools.list / providers は空の配列を返し, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない
 
 # v2.1.0
 

@@ -1503,6 +1503,12 @@
       // exec / waitFor wait on the host up to 10 minutes by default; those calls pass their own timeout.
       const terminalCall = (method, args, timeoutMs, id) => call("terminal", method, args, { permissions: ["terminal"], ...(timeoutMs ? { timeoutMs } : {}) })
         .catch(error => { throw terminalError(error, id); });
+      // A packaged application has no terminal module and answers every call with PACKAGED_APP_UNAVAILABLE (AutoJs6 6.8.1,
+      // inrt-slim D65): state and isAvailable answer "unavailable" and false there, as Rhino's placeholder does; the rest rejects.
+      const orPackagedApp = value => error => {
+        if (/(^|_)PACKAGED_APP_UNAVAILABLE$/.test(String(error?.code || ""))) return value;
+        throw error;
+      };
       const sessionId = value => value && typeof value === "object" ? String(value.id) : String(value);
       // A waitFor reads the output from its subscription on, and it and a following write are concurrent host calls. The host
       // answers waitForStart once the subscription runs; a write to the session goes after the waits started before it (Q227 (a)).
@@ -1546,8 +1552,8 @@
         close: settle(id => terminalCall("close", [sessionId(id)], 0, sessionId(id)).then(Boolean)),
         closeAll: () => terminalCall("closeAll", []).then(Number),
         show: settle(id => id === undefined || id === null ? terminalCall("show", []).then(done) : terminalCall("show", [sessionId(id)], 0, sessionId(id)).then(done)),
-        state: () => terminalCall("state", []).then(String),
-        isAvailable: () => terminalCall("isAvailable", []).then(Boolean),
+        state: () => terminalCall("state", []).then(String, orPackagedApp("unavailable")),
+        isAvailable: () => terminalCall("isAvailable", []).then(Boolean, orPackagedApp(false)),
         exec: settle((command, execOptions) => terminalCall("exec", execOptions === undefined ? [command] : [command, execOptions], execTimeout(execOptions))),
         env: () => terminalCall("env", [])
       };

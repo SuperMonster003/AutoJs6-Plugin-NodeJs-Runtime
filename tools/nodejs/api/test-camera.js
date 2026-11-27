@@ -320,3 +320,16 @@ test('the camera module is wired into the Node tables, Workers and the capabilit
   const types = fs.readFileSync(path.join(__dirname, '../../../docs/nodejs/types/autojs6-node/camera.d.ts'), 'utf8');
   for (const member of Object.keys(factory(() => {}))) assert(types.includes(member === 'CameraError' ? member : member + '('), member);
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D65) has no camera module: the host answers every request with
+// ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE. isAvailable answers false there, as Rhino's placeholder does; the rest rejects.
+test('a packaged application answers isAvailable false and rejects the other members', async () => {
+  const unavailable = () => Object.assign(new Error('camera is only available in AutoJs6'), {code: 'ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE'});
+  const camera = factory(async () => { throw unavailable(); }, {exit: () => {}});
+  assert.equal(await camera.isAvailable(), false);
+  for (const member of ['capabilities', 'list', 'requestPermission', 'capture', 'open'])
+    await assert.rejects(camera[member](), error => error instanceof camera.CameraError && error.code === 'PACKAGED_APP_UNAVAILABLE', member);
+  // Other failures of isAvailable still reject.
+  const failing = factory(async () => { throw Object.assign(new Error('late'), {code: 'ERR_AUTOJS6_CAMERA_INTERNAL'}); }, {exit: () => {}});
+  await assert.rejects(failing.isAvailable(), {code: 'INTERNAL'});
+});
