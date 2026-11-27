@@ -290,3 +290,19 @@ test('a packaged application answers gallery.isAvailable false and rejects the o
   const other = create(() => Promise.reject(Object.assign(new Error('late'), {code: 'ERR_AUTOJS6_GALLERY_INTERNAL'})), EventEmitter).gallery;
   await assert.rejects(other.isAvailable(), {code: 'INTERNAL'});
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D55, D65) has no batch rename plugin part: AutoJs6 answers isAvailable,
+// plan, preview, apply, presets and importPresets with ERR_AUTOJS6_BATCH_RENAME_PACKAGED_APP_UNAVAILABLE. isAvailable
+// answers false there, as Rhino's does; the history members answer AutoJs6's empty journal (Q216, Q222) unchanged.
+test('a packaged application answers batchRename.isAvailable false and rejects the plugin members', async () => {
+  const unavailable = Object.assign(new Error('files.batchRename is only available in AutoJs6'), {code: 'ERR_AUTOJS6_BATCH_RENAME_PACKAGED_APP_UNAVAILABLE'});
+  const {batchRename} = create(() => Promise.reject(unavailable), EventEmitter);
+  assert.equal(await batchRename.isAvailable(), false);
+  await assert.rejects(batchRename.plan(['/sdcard/a.txt'], {pattern: '{name}'}), error =>
+    error instanceof batchRename.BatchRenameError && error.code === 'PACKAGED_APP_UNAVAILABLE');
+  await assert.rejects(batchRename(['/sdcard/a.txt'], {pattern: '{name}'}), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  await assert.rejects(batchRename.presetsAsync(), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  // Other failures of isAvailable still reject.
+  const other = create(() => Promise.reject(Object.assign(new Error('late'), {code: 'ERR_AUTOJS6_BATCH_RENAME_INTERNAL'})), EventEmitter).batchRename;
+  await assert.rejects(other.isAvailable(), {code: 'INTERNAL'});
+});

@@ -121,7 +121,7 @@ getSize/getWidth/getHeight/isRecycled 同步读取线程内信息. isRecycled �
 | `package_manager` / `npm` | 字符串/字符串数组 install/update/remove 通过随包 npm 在工作区运行, 支持 registry 下载与生命周期脚本; npm.cli/exec/runScript/pack 提供原生命令行; 对象请求及 list/verify/prune/plan* 保留宿主本地库兼容路径 | 设备未内置 node-gyp/NDK; 下载后文件的执行由 Android 裁决 |
 | `gallery` | open, start, poll, cancel, close (操作 pick, view, viewAsync, view.close, edit, convert, isAvailable) | 需 3-Maple Image 3.4.0 或以上; 插件缺失时 GalleryError 为 PLUGIN_UNAVAILABLE; 打包应用 (宿主 6.8.1 起) 为 PACKAGED_APP_UNAVAILABLE |
 | `camera` | open, start, poll, cancel, close, frame, recycle (操作 isAvailable, capabilities, list, requestPermission, capture, openSession 与 session.*) | 需 3-Prism Camera 1.0.0 或以上与宿主 6.8.1 (构建 6641 起); 插件缺失时 CameraError 为 PLUGIN_NOT_INSTALLED; preview / stopPreview 为 UNSUPPORTED (运行时没有视图); recycle 只凭 camera 能力回收本模块的帧与照片 (Q33 (a)); 打包应用 (宿主 6.8.1 起) 为 PACKAGED_APP_UNAVAILABLE |
-| `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频" |
+| `media_studio` | open, start, poll, cancel, close (操作为 Rhino 的方法名: video.* / audio.* 含 xxxAsync, video.subtitles.*, record.stop / cancel / status / capture) | 录制由宿主完成; 加工需 3-Slate Studio, 插件缺失时 MediaStudioError 为 PLUGIN_UNAVAILABLE; 需宿主 6.8.1 (构建 6641 起); 能力按调用声明, 见下文 "视频与音频"; 打包应用只能录制, 见 "打包应用里需要插件的部分" |
 | `pdf` | open, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, document.* 与 view.*) | 需 3-Paper PDF 1.0.0 或以上与宿主 6.8.1 (契约版本 2 的 forms, fillForm 等 9 个方法需 3-Paper PDF 1.1.0); 插件缺失时 PdfError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "PDF" |
 | `xlsx` | open, stage, start, poll, cancel, close (操作为 Rhino 的方法名: 模块方法, workbook.*, sheet.*, writer.* 与 view.*) | 需 3-Tally Sheet 1.0.0 或以上与宿主 6.8.1; 插件缺失时 XlsxError 为 PLUGIN_UNAVAILABLE; 能力按调用声明, 见下文 "XLSX" |
 | `input_observer` | observeKeys, drainEvents, close, getAvailableSources (fake/accessibility) | 实源需可运行的无障碍服务; 不拦截按键, touch/intercept 仍拒绝 |
@@ -229,7 +229,7 @@ await console.hide();
 
 - colors.theme (Q80 (a), 模块 `theme`): get / set / reset / libraries / activate / deactivate / next / state / current, 全部返回 Promise. 参数检查与错误文本同 Rhino (TypeError / RangeError, 在门面完成), 宿主记录为 "脚本: 名称" 并在 500 ms 内合并.
 - gallery / `autojs6:gallery` (Q81 (a), 模块 `gallery`): pick / edit / convert / isAvailable 及其 Async 形态经操作客户端 (open, start, poll, cancel, close), 参数规则同 Rhino 的 GalleryScriptArguments. 没有默认期限 (选择器与编辑器等待用户), callOptions 的 signal / timeoutMs 可结束等待. view 返回 Promise<GalleryViewSession>: 监听器在 await 之后添加也能收到已发生的事件, 执行保持到 close 事件; signal 也结束活动的查看器 (reason 为 cancelled). 执行结束时查看器留给用户, 等待中的选择器与编辑器结束.
-- files.batchRename (Q82 (a), 模块 `batch_rename`): 可调用的 files.batchRename(paths, options) 与 plan / preview / apply / undo / history / presets / importPresets / deleteHistory / clearHistory / isAvailable, Async 形态同 Rhino 的 6 个. 方案属于本次执行, Worker 可以执行主线程的方案. onProgress 在调用方 JS 线程运行, 抛错不中断批次, 完成后以该错误 reject; 进度事件在脚本不取时丢弃, 批次照常记入日志.
+- files.batchRename (Q82 (a), 模块 `batch_rename`): 可调用的 files.batchRename(paths, options) 与 plan / preview / apply / undo / history / presets / importPresets / deleteHistory / clearHistory / isAvailable, Async 形态同 Rhino 的 6 个. 方案属于本次执行, Worker 可以执行主线程的方案. onProgress 在调用方 JS 线程运行, 抛错不中断批次, 完成后以该错误 reject; 进度事件在脚本不取时丢弃, 批次照常记入日志. 打包应用 (宿主 6.8.1 起) 的表现见 "打包应用里需要插件的部分".
 - speech (Q114): 补 diarize / detectLanguage / tag 及其 Async 形态, 与 speech.speaker 的 enroll / verify / identify (含 Async) / list / remove, 需 3-Macaw Speech 1.3.0 或以上.
 
 回归: `node --test tools/nodejs/api/test-plugin-family.js`.
@@ -256,6 +256,7 @@ await console.hide();
 - 录制: record 返回冻结的句柄 `{id, path, stop, cancel, status}` (video 另有 capture, 返回图片句柄, 由脚本回收). 带 onStop 时它在录制结束后执行一次, 期间脚本保持运行; 不带 onStop 的录制不阻止执行结束, 执行结束时宿主保存仍在进行的录制, 并取消本执行的进行中任务.
 - 错误: 调用结果的失败为 MediaStudioError (`code`, `message` 不可枚举, `taskId` 为数字或 null; toString 为 `MediaStudioError [CODE, task N]: message`). 请求本身被拒 (open / start, 例如缺能力) 时宿主错误码 `ERR_AUTOJS6_MEDIA_STUDIO_<code>` 去掉前缀后作为 code, 并保留 capability / missingCapabilities.
 - 轮询失败时等待中的调用以该错误 reject, 下一次调用打开新客户端; Worker 退出关闭它打开的客户端.
+- 打包应用 (宿主 6.8.1 起): 只有 record 与录制句柄可用, 其余见 "打包应用里需要插件的部分".
 
 回归: `node --test tools/nodejs/api/test-media-studio.js tools/nodejs/api/test-worker-media-studio.js`.
 
@@ -600,6 +601,15 @@ Node 项目和带有 `"nodejs";` 入口的脚本通过配套宿主与 APK Builde
 gallery, camera, terminal, installer, plugins.tools 与 yolo 只在 AutoJs6 里可用. 宿主 6.8.1 起的打包应用不含它们, 宿主桥对这些模块的每个调用都以带码错误应答, 与设备上是否安装了对应插件无关: gallery 与 camera 为 `ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE` / `ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE` (GalleryError / CameraError 的 code 为 `PACKAGED_APP_UNAVAILABLE`), terminal 为 code 是 `PACKAGED_APP_UNAVAILABLE` 的 TerminalError, installer 为同一 code 的 InstallerError, plugins.tools 为 `ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE`, yolo.load 为 `PACKAGED_APP_UNAVAILABLE`. message 与 Rhino 占位的文本相同, 例如 "installer.status: only available in AutoJs6, not in packaged applications." (文字随打包应用的语言变化).
 
 状态查询在门面里映射成 Rhino 占位的返回值, 不 reject: gallery, camera, terminal 与 installer 的 isAvailable (含 Async 形态) 为 false, terminal.state 为 "unavailable", installer.status 为 `{ available: false, reason }` (reason 是宿主错误的 message), installer.authorizer.available 与 plugins.tools.list / providers 为 []. 只有上述代码会被映射, 其他失败照常 reject; 其余成员 reject 上述错误. Bun 的 `host.*` 共用同一门面, 行为相同. 回归: `node --test tools/nodejs/api/test-camera.js tools/nodejs/api/test-plugin-family.js tools/nodejs/api/test-system-rhino.js tools/nodejs/api/test-ui-rhino.js`.
+
+### 打包应用里需要插件的部分 (Node 2.2.0 / Bun 0.23.0, 宿主 6.8.1 起, inrt-slim D55 / D65)
+
+video / audio 与 files.batchRename 在打包应用里保留不需要插件的部分, 需要插件的部分只在 AutoJs6 里可用, 与设备上是否安装了对应插件无关:
+
+- video / audio: record 与录制句柄照常由宿主完成. version, tasks, 加工方法 (含 Async) 与 `video.subtitles` 由宿主以 code 为 `PACKAGED_APP_UNAVAILABLE` 的 MediaStudioError 应答 (宿主错误码 `ERR_AUTOJS6_MEDIA_STUDIO_PACKAGED_APP_UNAVAILABLE` 去掉前缀). 门面把 isAvailable 映射为 false, cancelAll 映射为 0, 与 Rhino 相同; 其余成员 reject 该错误.
+- files.batchRename: 打包应用做不出方案, 也不会记录批次. 宿主对调用本身, plan, preview, apply, presets 与 importPresets (含 Async) 以 `ERR_AUTOJS6_BATCH_RENAME_PACKAGED_APP_UNAVAILABLE` 应答 (BatchRenameError 的 code 为 `PACKAGED_APP_UNAVAILABLE`); 历史成员按 AutoJs6 中日志为空时的结果应答, 参数检查与 Rhino 相同: history 为 [], deleteHistory 为 false, clearHistory 为 0, undo 以 UNDO_UNAVAILABLE reject. 门面把 isAvailable 映射为 false.
+
+message 与 Rhino 占位的文本相同 (例如 "video.trim: only available in AutoJs6, not in packaged applications.", 文字随打包应用的语言变化). 只有上述代码会被映射, 其他失败 (含 isAvailable / cancelAll 自己的参数检查) 照常 reject. ai.agent 在打包应用里仍交给已安装的 AutoJs6 运行, 不受影响. Bun 的 `host.*` 共用同一门面, 行为相同. 回归: `node --test tools/nodejs/api/test-media-studio.js tools/nodejs/api/test-plugin-family.js`.
 
 ### Worker 拼音, 控制台与坐标
 

@@ -36,6 +36,16 @@ message, request ID, and execution ID when reporting a failure.
   not reject: isAvailable answers false, terminal.state `"unavailable"`,
   installer.status `{ available: false, reason }`, installer.authorizer.available and
   plugins.tools.list / providers `[]` (Node 2.2.0, Bun 0.23.0).
+- **ERR_AUTOJS6_MEDIA_STUDIO_PACKAGED_APP_UNAVAILABLE**,
+  **ERR_AUTOJS6_BATCH_RENAME_PACKAGED_APP_UNAVAILABLE**: the script runs in a packaged
+  application (AutoJs6 6.8.1 or later), which keeps only the parts of video / audio and
+  files.batchRename that need no plugin, whether or not the plugin is installed.
+  MediaStudioError and BatchRenameError carry the code `PACKAGED_APP_UNAVAILABLE` for
+  video / audio version, tasks, processing and subtitles, and for the batchRename call,
+  plan, preview, apply, presets and importPresets. Recording still works; video / audio
+  isAvailable answers false and cancelAll 0, batchRename.isAvailable false, history
+  `[]`, deleteHistory false, clearHistory 0, and undo rejects with UNDO_UNAVAILABLE
+  (Node 2.2.0, Bun 0.23.0).
 
 ## Bridge and Capability
 

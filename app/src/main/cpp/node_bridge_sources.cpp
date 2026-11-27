@@ -24517,7 +24517,7 @@ std::string buildEmbeddedScriptExecutionSource(
       }],
       ["deleteHistory", 1, 1, false, ([target], callOptions) => renameRun("deleteHistory", [renamePlain(target)], callOptions)],
       ["clearHistory", 0, 1, false, ([options], callOptions) => renameRun("clearHistory", [renamePlain(options)], callOptions)],
-      ["isAvailable", 0, 0, false, (_, callOptions) => renameRun("isAvailable", [], callOptions)]
+      ["isAvailable", 0, 0, false, (_, callOptions) => renameRun("isAvailable", [], callOptions).catch(orPackagedApp(false))]
     ]) {
       batchRename[name] = renameMember(name, min, max, work);
       if (asyncForm) batchRename[name + "Async"] = renameMember(name + "Async", min, max, work);
@@ -25686,9 +25686,20 @@ std::string buildEmbeddedScriptExecutionSource(
     }
     const run = (method, args) => Promise.resolve().then(() => start(method, args));
     const operation = (method, map) => map ? (...args) => run(method, args).then(map) : (...args) => run(method, args);
+    // A packaged application has no processing part (AutoJs6 6.8.1, inrt-slim D55, D65, Q221): AutoJs6 answers every call but
+    // record there with PACKAGED_APP_UNAVAILABLE. isAvailable answers false and cancelAll 0 from it, as Rhino's do; version,
+    // tasks and the processing methods reject.
+    const packaged = new Map([["isAvailable", false], ["cancelAll", 0]]);
+    const orPackagedApp = value => error => {
+      if (/(^|_)PACKAGED_APP_UNAVAILABLE$/.test(String(error?.code || ""))) return value;
+      throw error;
+    };
     function members(module, processing) {
       const api = {MediaStudioError};
-      for (const name of ["isAvailable", "version", "tasks", "cancelAll", "record"]) api[name] = operation(module + "." + name);
+      for (const name of ["isAvailable", "version", "tasks", "cancelAll", "record"]) {
+        api[name] = packaged.has(name) ? (...args) => run(module + "." + name, args).catch(orPackagedApp(packaged.get(name)))
+          : operation(module + "." + name);
+      }
       for (const name of processing) {
         const map = module === "video" && name === "frame" ? image : null;
         api[name] = operation(module + "." + name, map);

@@ -121,6 +121,30 @@ test('rejections and request failures answer MediaStudioError with the Rhino cod
   await assert.rejects(f.video.frame('/sdcard/v.mp4', 10n), {code: 'INVALID_OPTIONS'});
 });
 
+// A packaged application (AutoJs6 6.8.1, inrt-slim D55, D65, Q221) has no processing part: the host rejects every call but
+// record with PACKAGED_APP_UNAVAILABLE. isAvailable answers false and cancelAll 0 there, as Rhino's do; the rest rejects.
+test('a packaged application answers isAvailable false and cancelAll 0, rejects the processing calls and still records', async () => {
+  const f = fixture({start: ({name, reply}) => {
+    if (name.endsWith('.record')) return;
+    reply('reject', {code: 'PACKAGED_APP_UNAVAILABLE', message: name + ': only available in AutoJs6, not in packaged applications.'});
+    return true;
+  }});
+  for (const module of [f.video, f.audio]) {
+    assert.equal(await module.isAvailable(), false);
+    assert.equal(await module.cancelAll(), 0);
+    await assert.rejects(module.version(), error => error instanceof module.MediaStudioError && error.code === 'PACKAGED_APP_UNAVAILABLE');
+    await assert.rejects(module.tasks(), {code: 'PACKAGED_APP_UNAVAILABLE'});
+    await assert.rejects(module.trimAsync('/sdcard/a.mp4', 0, 1000), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  }
+  await assert.rejects(f.video.subtitles.parse('/sdcard/a.srt'), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  const handle = await f.video.record();
+  assert.equal(handle.path, '/sdcard/rec-' + f.started('video.record')[0].id + '.mp4');
+  // The argument checks of isAvailable and cancelAll and other failures still reject.
+  const other = fixture({start: ({name, reply}) => { reply('reject', {code: name === 'audio.isAvailable' ? 'INVALID_OPTIONS' : 'INTERNAL_ERROR', message: 'late'}); return true; }});
+  await assert.rejects(other.audio.isAvailable('x'), {code: 'INVALID_OPTIONS'});
+  await assert.rejects(other.video.cancelAll(), {code: 'INTERNAL_ERROR'});
+});
+
 test('each call declares the capabilities of its Rhino method', async () => {
   const f = fixture();
   const declared = async (member, args, name) => { await member(...args); const calls = f.started(name); return calls[calls.length - 1].options.permissions; };

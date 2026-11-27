@@ -25,6 +25,7 @@
 * `优化` video / audio 的 TypeScript 声明逐项对照 3-Slate Studio 的选项: 每个方法的选项, 返回值与时间线 (compose) 的字段都有确切类型, 编辑器能提示并检查; 插件不支持的写法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字符串) 不再出现在声明中, flip 可取 both; video.record 不指定尺寸时按设备的 H.264 编码器能力取默认尺寸
 * `优化` images.getScreenCaptureOptions 的 TypeScript 声明增加 shared 与 participants 属性 (需要 AutoJs6 6.8.1 或以上), 分别表示本次执行是否与其他脚本, 执行或网页共用屏幕捕获会话, 以及会话当前的参与者数
 * `优化` 在 AutoJs6 6.8.1 或以上生成的打包应用中, gallery, camera, terminal, installer, plugins.tools 与 yolo 模块不可用 (这些模块只在 AutoJs6 中提供), Node.js 与 Worker 的表现与 AutoJs6 脚本一致: isAvailable 返回 false, terminal.state 返回 'unavailable', installer.status 返回 {available: false, reason}, installer.authorizer.available 与 plugins.tools.list / providers 返回空数组, 其余方法以 PACKAGED_APP_UNAVAILABLE 拒绝, 与设备上是否安装了对应插件无关
+* `优化` 在 AutoJs6 6.8.1 或以上生成的打包应用中, video / audio 模块只能录制, files.batchRename 只保留历史成员 (加工与改名需要的插件只在 AutoJs6 中使用), Node.js 与 Worker 的表现与 AutoJs6 脚本一致: video / audio 的 isAvailable 返回 false, cancelAll 返回 0, files.batchRename.isAvailable 返回 false, history 返回空数组, deleteHistory 返回 false, clearHistory 返回 0, undo 以 UNDO_UNAVAILABLE 拒绝, 其余方法以 PACKAGED_APP_UNAVAILABLE 拒绝, 与设备上是否安装了对应插件无关
 
 # v2.1.0
 
