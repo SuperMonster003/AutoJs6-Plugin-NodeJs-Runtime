@@ -165,6 +165,12 @@ Release 빌드:
 
 빌드 매개변수는 `version.properties` 에서 가져오며 현재 최소 SDK 는 24, 대상 SDK 는 36 입니다.
 
+Node.js 런타임 라이브러리 `libnode.so` (ABI 마다 하나) 는 Git 저장소에 포함되지 않고 gzip 압축 파일 (`.so.gz`) 로 GitHub Release [libnode-24.21.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-24.21.0) 에 게시되어 있으며, 압축 파일과 압축을 푼 파일의 이름, 크기와 SHA-256 은 `app/libnode.lock.json` 에 기록되어 있습니다.
+
+- 자동 다운로드: 네이티브 코드를 빌드하기 전에 Gradle 작업 `:app:prepareNodeLibraries` 가 `app/src/main/jniLibs/<abi>/libnode.so` 를 확인하고, 파일이 없거나 SHA-256 이 일치하지 않으면 위 Release 에서 압축 파일을 다운로드하여 검증한 뒤 압축을 풀고 다시 검증합니다. 검증에 실패하면 빌드가 실패하며, 파일이 일치하면 네트워크에 연결하지 않습니다.
+- 수동 배치: 빌드 중 네트워크에 연결할 수 없는 환경에서는 위 Release 에서 ABI 별 `.so.gz` 파일을 내려받아 압축을 풀고 이름을 `libnode.so` 로 바꾼 뒤 `app/src/main/jniLibs/<abi>/` 에 넣으면 됩니다. 빌드할 때 똑같이 검증합니다.
+- 다른 다운로드 위치: Gradle 속성 `-Pautojs6.libnode.baseUrl=<주소>` 또는 환경 변수 `AUTOJS6_LIBNODE_BASE_URL` 로 이 압축 파일들을 Release 와 같은 이름으로 둔 디렉터리를 지정합니다. `https://`, `http://`, `file:///` 주소를 지원합니다.
+
 ******
 
 ### 리소스 구조

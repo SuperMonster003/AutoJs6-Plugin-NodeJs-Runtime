@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "description": "Node.js 24.21.0 libnode.so for each ABI. The files are not in Git; the prepareNodeLibraries task checks them before every native build. A missing or different file is fetched as the gzip asset <baseUrl>/<asset>, which must match assetSize and assetSha256, then decompressed and checked against size and sha256. Override baseUrl with the Gradle property autojs6.libnode.baseUrl or the environment variable AUTOJS6_LIBNODE_BASE_URL (http, https or file URL of a directory holding the assets). tools/nodejs/runtime-build/pack-libnode-assets.py writes the assets. The size and sha256 values must match tools/nodejs/runtime-build/runtime-build.lock.json.",
+  "node": "24.21.0",
+  "releaseTag": "libnode-24.21.0",
+  "baseUrl": "https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/download/libnode-24.21.0",
+  "urlTemplate": "{baseUrl}/{asset}",
+  "libraries": [
+    {
+      "abi": "arm64-v8a",
+      "path": "app/src/main/jniLibs/arm64-v8a/libnode.so",
+      "size": 110393088,
+      "sha256": "b6bfbc7c5890244e25a9fad68e3f6a8c633badc1462409b8c36c9d4fc65cb91e",
+      "asset": "libnode-24.21.0-arm64-v8a.so.gz",
+      "assetSize": 38478737,
+      "assetSha256": "81b00e58a093c410a55cb3d7845bf65a653c5328a52adb3f69618bbbcd36c250"
+    },
+    {
+      "abi": "armeabi-v7a",
+      "path": "app/src/main/jniLibs/armeabi-v7a/libnode.so",
+      "size": 103612376,
+      "sha256": "4559fb5cfedc31fbdf1000f06bbd4f63f35039bf6c59a815b1b7bb4ea82104c8",
+      "asset": "libnode-24.21.0-armeabi-v7a.so.gz",
+      "assetSize": 37586786,
+      "assetSha256": "0236b43ea0057d4252084931d189b83a07de4bf980d6725e9ac2c2f292a85c80"
+    },
+    {
+      "abi": "x86_64",
+      "path": "app/src/main/jniLibs/x86_64/libnode.so",
+      "size": 115193760,
+      "sha256": "69e3fd9e81917c6add91fe6534a3ed859c31a0383ea257e15603ffac5e75cfef",
+      "asset": "libnode-24.21.0-x86_64.so.gz",
+      "assetSize": 40004414,
+      "assetSha256": "36cbe07d324a7115a600dfa42f281bdc1d9a893bdd3c7fb7bc5ba1118b7fc5ac"
+    }
+  ]
+}

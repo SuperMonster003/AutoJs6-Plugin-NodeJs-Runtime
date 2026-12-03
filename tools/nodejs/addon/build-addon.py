@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the plugin-owned Node-API sample for Android, using local NDK/Node assets."""
 import argparse
+import io
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,9 +23,9 @@ def main():
         parser.error(f"Android NDK toolchain not found: {toolchain}")
     for abi in args.abi or ABIS:
         library = ROOT / "app/src/main/jniLibs" / abi / "libnode.so"
-        with library.open("rb") as source:
+        with (library.open("rb") if library.is_file() else io.BytesIO()) as source:
             if source.read(4) != b"\x7fELF":
-                parser.error(f"Materialize the Git LFS library before building: {library}")
+                parser.error(f"Run the Gradle task :app:prepareNodeLibraries (app/libnode.lock.json) before building: {library}")
         build = args.build_dir.resolve() / abi
         subprocess.run([
             args.cmake, "-S", str(Path(__file__).parent), "-B", str(build), "-G", "Ninja",

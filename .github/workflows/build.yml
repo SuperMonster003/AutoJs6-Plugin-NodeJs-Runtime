@@ -25,15 +25,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-        with:
-          lfs: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      # JVM tests load no native code; skipping the native merge keeps CMake and the libnode.so download out of this job.
       - name: JVM tests (no native downloads)
-        run: bash ./gradlew --no-daemon :app:testDebugUnitTest
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest -x :app:mergeDebugNativeLibs
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -55,8 +54,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-        with:
-          lfs: false
       - uses: ./.github/actions/restore-native
       - uses: actions/setup-java@v6
         with:
@@ -93,8 +90,6 @@ jobs:
             ram_size: 4096M
     steps:
       - uses: actions/checkout@v7
-        with:
-          lfs: false
       - uses: actions/download-artifact@v8
         with:
           name: debug-apks

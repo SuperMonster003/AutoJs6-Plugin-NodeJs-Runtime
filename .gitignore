@@ -53,3 +53,6 @@ __pycache__/
 # Local agent instruction files stay out of the repository.
 AGENTS.md
 CLAUDE.md
+
+# libnode.so is downloaded and verified by :app:prepareNodeLibraries (app/libnode.lock.json).
+/app/src/main/jniLibs/*/libnode.so

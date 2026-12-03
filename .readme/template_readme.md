@@ -105,6 +105,12 @@ console.log("AutoJs6 Node.js runtime");
 
 {{ p_build_params }}.
 
+{{ p_build_libnode }}.
+
+- {{ li_build_libnode_auto }}.
+- {{ li_build_libnode_manual }}.
+- {{ li_build_libnode_mirror }}.
+
 ******
 
 ### {{ h3_resource_layout }}

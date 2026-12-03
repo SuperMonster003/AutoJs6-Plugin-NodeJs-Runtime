@@ -165,6 +165,12 @@ Release build:
 
 Build parameters come from `version.properties`, the current minimum SDK is 24 and target SDK is 36.
 
+The Node.js runtime library `libnode.so` (one per ABI) is not stored in Git. It is published as gzip archives (`.so.gz`) in the GitHub Release [libnode-24.21.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-24.21.0), and the file names, sizes and SHA-256 digests of the archives and of the decompressed files are listed in `app/libnode.lock.json`.
+
+- Automatic download: before the native build, the Gradle task `:app:prepareNodeLibraries` checks `app/src/main/jniLibs/<abi>/libnode.so`. For a missing or mismatching file it downloads the archive from that Release, verifies it, decompresses it and verifies the result, and the build fails if a digest does not match. Matching files need no network access.
+- Manual placement: where the build cannot reach the network, download the `.so.gz` file for each ABI from that Release, decompress it, rename it to `libnode.so` and put it in `app/src/main/jniLibs/<abi>/`; the build verifies it the same way.
+- Other download locations: set the Gradle property `-Pautojs6.libnode.baseUrl=<url>` or the environment variable `AUTOJS6_LIBNODE_BASE_URL` to a directory holding these archives under their Release names; `https://`, `http://` and `file:///` addresses are supported.
+
 ******
 
 ### Resource Layout
