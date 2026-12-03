@@ -44,7 +44,7 @@ if (NOT EXISTS "${NODE_INCLUDE_DIR}/node.h")
 endif ()
 
 if (NOT EXISTS "${NODE_LIBRARY_PATH}")
-    message(FATAL_ERROR "libnode.so is missing for runtime slot ${AUTOJS6_NODE_RUNTIME_SLOT}, ABI ${ANDROID_ABI}: ${NODE_LIBRARY_PATH}")
+    message(FATAL_ERROR "libnode.so is missing for runtime slot ${AUTOJS6_NODE_RUNTIME_SLOT}, ABI ${ANDROID_ABI}: ${NODE_LIBRARY_PATH} (run the Gradle task :app:prepareNodeLibraries, see app/libnode.lock.json)")
 endif ()
 
 add_library(node SHARED IMPORTED GLOBAL)

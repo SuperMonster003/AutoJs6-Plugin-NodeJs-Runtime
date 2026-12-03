@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "description": "Node.js 26.13.0 libnode.so for each ABI. The files are not in Git; the prepareNodeLibraries task checks them before every native build and downloads missing or different ones from <baseUrl>/<asset>. Override baseUrl with the Gradle property autojs6.libnode.baseUrl or the environment variable AUTOJS6_LIBNODE_BASE_URL (http, https or file URL of a directory holding the assets). The size and SHA-256 values must match tools/nodejs/runtime-build/runtime-build.lock.json.",
+  "node": "26.13.0",
+  "releaseTag": "libnode-26.13.0",
+  "baseUrl": "https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/download/libnode-26.13.0",
+  "urlTemplate": "{baseUrl}/{asset}",
+  "libraries": [
+    {
+      "abi": "arm64-v8a",
+      "path": "app/src/main/jniLibs/arm64-v8a/libnode.so",
+      "asset": "libnode-26.13.0-arm64-v8a.so",
+      "size": 120544496,
+      "sha256": "95011070e6094a377682915faa3aa39706fa77b1fc7ca12c114735b7c7a4d430"
+    },
+    {
+      "abi": "armeabi-v7a",
+      "path": "app/src/main/jniLibs/armeabi-v7a/libnode.so",
+      "asset": "libnode-26.13.0-armeabi-v7a.so",
+      "size": 113194496,
+      "sha256": "5914bf96ffcb2600ce1db79556141091678263323ae433c50695d6a23b6dc098"
+    },
+    {
+      "abi": "x86_64",
+      "path": "app/src/main/jniLibs/x86_64/libnode.so",
+      "asset": "libnode-26.13.0-x86_64.so",
+      "size": 125836688,
+      "sha256": "d258e619b2ac8b48a45affb14fe39de9210728ed92752c8e4d0d8b18a6495708"
+    }
+  ]
+}

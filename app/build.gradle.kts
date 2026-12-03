@@ -2,7 +2,14 @@ import com.android.build.api.variant.FilterConfiguration
 import com.android.apksig.ApkVerifier
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
@@ -222,6 +229,173 @@ abstract class CollectNodeCliLauncher : DefaultTask() {
     }
 }
 
+/**
+ * libnode.so is not stored in Git. Before every native build each ABI's file is checked against
+ * app/libnode.lock.json (size and SHA-256); a missing or different file is downloaded from
+ * `<baseUrl>/<asset>`, verified, and only then put in place. A download that does not match fails the build.
+ * zh-CN: libnode.so 不存放在 Git 中. 每次原生构建前按 app/libnode.lock.json 核对各 ABI 的文件 (大小与 SHA-256);
+ * 缺失或不一致时从 `<baseUrl>/<asset>` 下载, 校验通过后才放到原位, 下载的文件不一致则构建失败.
+ */
+abstract class PrepareNodeLibraries : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val lockFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val runtimeBuildLockFile: RegularFileProperty
+
+    @get:Input
+    abstract val baseUrl: Property<String>
+
+    @get:Input
+    abstract val offline: Property<Boolean>
+
+    // The libraries live in the jniLibs source directory, so they are not declared as task outputs.
+    @get:Internal
+    abstract val rootDirectory: DirectoryProperty
+
+    @get:Internal
+    abstract val stateDirectory: DirectoryProperty
+
+    @TaskAction
+    fun prepare() {
+        val slurper = groovy.json.JsonSlurper()
+        @Suppress("UNCHECKED_CAST")
+        val lock = slurper.parse(lockFile.get().asFile) as Map<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val libraries = lock.getValue("libraries") as List<Map<String, Any>>
+        @Suppress("UNCHECKED_CAST")
+        val builtAbis = (slurper.parse(runtimeBuildLockFile.get().asFile) as Map<String, Any>)
+            .getValue("abis") as Map<String, Map<String, Any>>
+        val base = baseUrl.get().trim().trimEnd('/')
+        val root = rootDirectory.get().asFile
+        val state = stateDirectory.get().asFile.also { it.mkdirs() }
+        val stampFile = state.resolve("verified.properties")
+        val stamps = Properties()
+        if (stampFile.isFile) stampFile.inputStream().use { stamps.load(it) }
+
+        for (library in libraries) {
+            val abi = library.getValue("abi").toString()
+            val size = (library.getValue("size") as Number).toLong()
+            val sha256 = library.getValue("sha256").toString()
+            val built = builtAbis[abi]
+            check(built != null && (built["size"] as? Number)?.toLong() == size && built["expectedLibnodeSha256"] == sha256) {
+                "app/libnode.lock.json and tools/nodejs/runtime-build/runtime-build.lock.json disagree on $abi"
+            }
+            val target = root.resolve(library.getValue("path").toString())
+            fun stampOf(file: File) = "${file.length()}:${file.lastModified()}:$sha256"
+            if (target.isFile && target.length() == size && (stamps.getProperty(abi) == stampOf(target) || sha256Of(target) == sha256)) {
+                stamps.setProperty(abi, stampOf(target))
+                continue
+            }
+            if (target.exists()) {
+                val aside = state.resolve("replaced/$abi/${target.name}")
+                aside.parentFile.mkdirs()
+                Files.move(target.toPath(), aside.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                logger.warn("${target.path} does not match app/libnode.lock.json; moved it to ${aside.path}")
+            }
+            val url = "$base/${library.getValue("asset")}"
+            if (offline.get() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                throw GradleException(
+                    "${target.path} is missing and Gradle runs offline. Place the file listed for $abi in app/libnode.lock.json " +
+                        "there, or set autojs6.libnode.baseUrl / AUTOJS6_LIBNODE_BASE_URL to a file: URL of a directory holding the assets."
+                )
+            }
+            val download = state.resolve("download/$abi/${target.name}")
+            download.parentFile.mkdirs()
+            logger.lifecycle("Downloading libnode.so for $abi (${size / (1024 * 1024)} MiB) from $url")
+            fetch(url, download)
+            val actualSize = download.length()
+            val actualSha256 = sha256Of(download)
+            if (actualSize != size || actualSha256 != sha256) {
+                download.delete()
+                throw GradleException(
+                    "Downloaded $url does not match app/libnode.lock.json for $abi: " +
+                        "expected $size bytes, SHA-256 $sha256; got $actualSize bytes, SHA-256 $actualSha256"
+                )
+            }
+            target.parentFile.mkdirs()
+            try {
+                Files.move(
+                    download.toPath(), target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(download.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            stamps.setProperty(abi, stampOf(target))
+        }
+        stampFile.outputStream().use { stamps.store(it, "libnode.so files verified against app/libnode.lock.json") }
+    }
+
+    private fun fetch(url: String, destination: File) {
+        var failure: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                val connection = URI(url).toURL().openConnection()
+                connection.connectTimeout = 30_000
+                connection.readTimeout = 120_000
+                if (connection is HttpURLConnection) {
+                    connection.instanceFollowRedirects = true
+                    val status = connection.responseCode
+                    if (status != HttpURLConnection.HTTP_OK) throw IOException("HTTP $status")
+                }
+                connection.getInputStream().use { input ->
+                    destination.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
+                }
+                return
+            } catch (e: Exception) {
+                failure = e
+                destination.delete()
+                logger.warn("Download attempt $attempt of 3 failed for $url: ${e.message}")
+            }
+        }
+        throw GradleException("Cannot download $url: ${failure?.message}", failure)
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+}
+
+val libnodeLockFile = file("libnode.lock.json")
+val prepareNodeLibraries = tasks.register<PrepareNodeLibraries>("prepareNodeLibraries") {
+    group = "build setup"
+    description = "Checks app/src/main/jniLibs/<abi>/libnode.so against app/libnode.lock.json and downloads missing or different files"
+    lockFile.set(libnodeLockFile)
+    runtimeBuildLockFile.set(rootProject.file("tools/nodejs/runtime-build/runtime-build.lock.json"))
+    baseUrl.set(
+        providers.gradleProperty("autojs6.libnode.baseUrl")
+            .orElse(providers.environmentVariable("AUTOJS6_LIBNODE_BASE_URL"))
+            .orElse(providers.provider {
+                @Suppress("UNCHECKED_CAST")
+                (groovy.json.JsonSlurper().parse(libnodeLockFile) as Map<String, Any>).getValue("baseUrl").toString()
+            })
+    )
+    offline.set(gradle.startParameter.isOffline)
+    rootDirectory.set(rootProject.layout.projectDirectory)
+    stateDirectory.set(layout.buildDirectory.dir("intermediates/libnode"))
+}
+
+// CMake links libnode.so and the jniLibs merge packages it; both must see the verified files.
+tasks.configureEach {
+    if (name.startsWith("configureCMake") || name.startsWith("buildCMake") || name.startsWith("externalNativeBuild") ||
+        (name.startsWith("merge") && (name.endsWith("JniLibFolders") || name.endsWith("NativeLibs")))
+    ) {
+        dependsOn(prepareNodeLibraries)
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val capitalized = variant.name.replaceFirstChar { it.uppercase() }
@@ -348,7 +522,7 @@ tasks {
                     for (name in expectedLibraries) {
                         zip.getInputStream(zip.getEntry(name)).use { stream ->
                             check(stream.readNBytes(4).contentEquals(byteArrayOf(0x7f, 0x45, 0x4c, 0x46))) {
-                                "Expected ELF bytes in ${apk.name}:$name; Git LFS pointers must be materialized."
+                                "Expected ELF bytes in ${apk.name}:$name; libnode.so comes from app/libnode.lock.json."
                             }
                         }
                     }

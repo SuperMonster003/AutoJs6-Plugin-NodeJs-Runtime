@@ -5,8 +5,8 @@ The loader selects an Android ABI using the Node process architecture, which als
 handles a 32-bit plugin installed on a 64-bit device.
 
 Import and run the complete project from AutoJs6. Keep the `prebuilds` directory
-with the project and materialize its Git LFS files in a source checkout. The addon
-is built for this plugin's Node runtime and Android API 24 or later.
+with the project. The addon is built for this plugin's Node runtime and Android
+API 24 or later.
 
 The source and offline rebuild instructions are in
 [`tools/nodejs/addon`](../../../tools/nodejs/addon). Addons must target Android and

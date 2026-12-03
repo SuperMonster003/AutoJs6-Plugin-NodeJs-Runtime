@@ -8,9 +8,10 @@ py tools/nodejs/addon/build-addon.py --ndk <ndk-directory> --cmake <cmake-execut
 ```
 
 The build is offline. It uses this repository's Node 26.13 headers and each ABI's
-materialized `libnode.so`, producing a `DT_NEEDED` dependency on `libnode.so`.
-No Node binaries from another repository are used. Build intermediates live in
-`app/build/native-addon`; checked-in `.node` files use Git LFS.
+`libnode.so` (listed in `app/libnode.lock.json`; run the Gradle task
+`:app:prepareNodeLibraries` once to download and verify it), producing a `DT_NEEDED`
+dependency on `libnode.so`. Build intermediates live in `app/build/native-addon`;
+the `.node` files are committed to Git as ordinary files.
 
 The addon uses Node-API 8, stores no environment-specific handles globally, and
 can initialize in separate workers and repeated script executions. See the
