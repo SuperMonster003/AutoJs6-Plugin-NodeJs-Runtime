@@ -194,7 +194,7 @@ app/src/main/assets/doc/CHANGELOG-*.md
 
 ******
 
-- AutoJs6 文件: https://docs.autojs6.com
+- AutoJs6 文件: https://supermonster003.github.io/AutoJs6-Documentation
 - Node.js 官方項目: https://github.com/nodejs/node
 - Node.js 運行時構建計劃: tools/nodejs/runtime-build/README.md
 - 16 KB page alignment: [master/docs/16kb.md](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/blob/master/docs/16kb.md)

@@ -194,7 +194,7 @@ app/src/main/assets/doc/CHANGELOG-*.md
 
 ******
 
-- Документация AutoJs6: https://docs.autojs6.com
+- Документация AutoJs6: https://supermonster003.github.io/AutoJs6-Documentation
 - Официальный проект Node.js: https://github.com/nodejs/node
 - План сборки среды выполнения Node.js: tools/nodejs/runtime-build/README.md
 - 16 KB page alignment: [master/docs/16kb.md](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/blob/master/docs/16kb.md)

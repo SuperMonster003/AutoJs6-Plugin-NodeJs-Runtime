@@ -2,7 +2,7 @@
   "repo_url": "https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime",
   "created_commit": "c30d958730a23614c4e430a4bcfe64623a87d4ed",
   "created_timestamp": "1783047178",
-  "docs_autojs6_url": "https://docs.autojs6.com",
+  "docs_autojs6_url": "https://supermonster003.github.io/AutoJs6-Documentation",
   "nodejs_official_url": "https://github.com/nodejs/node",
   "libnode_release_url": "https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-24.21.0",
   "runtime_build_plan_path": "tools/nodejs/runtime-build/README.md"

@@ -194,7 +194,7 @@ app/src/main/assets/doc/CHANGELOG-*.md
 
 ******
 
-- وثائق AutoJs6: https://docs.autojs6.com
+- وثائق AutoJs6: https://supermonster003.github.io/AutoJs6-Documentation
 - مشروع Node.js الرسمي: https://github.com/nodejs/node
 - خطة بناء بيئة تشغيل Node.js: tools/nodejs/runtime-build/README.md
 - 16 KB page alignment: [master/docs/16kb.md](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/blob/master/docs/16kb.md)

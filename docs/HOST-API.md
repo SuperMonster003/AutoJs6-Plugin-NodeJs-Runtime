@@ -879,7 +879,7 @@ The speech facade is available through `require("autojs6:speech")` in Node main 
 
 PCM views preserve offsets and are transferred in chunks. Speech operations use short requests with cancellable event polling; Bun speech calls do not consume the ordinary 1024-call budget, while request/result, grant and concurrency bounds remain. `speech.close()` cancels owned work; Worker exit releases its own client, including a late creation reply. No global speech object or automatic model/license installation is added.
 
-See the [runtime reference](https://docs.autojs6.com/#/runtimeApis) for signatures, event types, limits and model license options. Regression commands: `node tools/host-client/sync-speech.mjs --check` in Bun, and `node --test tools/nodejs/api/test-speech.js tools/nodejs/api/test-worker-speech.js` in Node.
+See the [runtime reference](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for signatures, event types, limits and model license options. Regression commands: `node tools/host-client/sync-speech.mjs --check` in Bun, and `node --test tools/nodejs/api/test-speech.js tools/nodejs/api/test-worker-speech.js` in Node.
 
 Independently signed applications need the build 5621 Runtime Kit and the separate packaged entry of 3-Macaw Speech 1.1.0/build 69 or later. The builder requests org.autojs.plugin.speech.permission.RUNTIME for speech access. Microphone/wake calls also require the application's own declared and granted RECORD_AUDIO permission; WAV/PCM and model operations do not. Applications share the plugin model store and defaults. The original host signature entry stays protected.
 
@@ -891,7 +891,7 @@ Reader controls return Promises and events stay on the owning JS thread. Their f
 
 The host uses the actual 3-Folio EPUB implementation and its existing file/resource limits. Independently signed applications require its separate permissioned service and reader alias from 2.1.0, plus a paired Runtime Kit. Builder derives `org.autojs.plugin.epub.permission.RUNTIME` from the declared capability. The plugin checks each book/control handle's creating UID. Protocol versions and AIDL transaction order are unchanged.
 
-See [Runtime APIs](https://docs.autojs6.com/#/runtimeApis) for signatures and shared reader state. Local regressions are `node --test tools/nodejs/api/test-epub.js tools/nodejs/api/test-worker-epub.js`; physical acceptance is recorded separately in the host audit.
+See [Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for signatures and shared reader state. Local regressions are `node --test tools/nodejs/api/test-epub.js tools/nodejs/api/test-worker-epub.js`; physical acceptance is recorded separately in the host audit.
 
 
 ## Mail accounts, messages and watches (2026-10-21)
@@ -904,7 +904,7 @@ The bridge reuses the host mail argument checks, streaming downloads and watch r
 
 Independently signed apps need 3-Stamp Mail 2.1.0 and the matching Runtime Kit. Builder derives `org.autojs.plugin.mail.permission.RUNTIME`. This separate entry accepts only credentials supplied by the calling app and pins session/watch handles to its UID. Saved account aliases, account enumeration and background watches remain restricted to the original signature-protected host entry. Account credentials are never bundled automatically.
 
-See [Runtime APIs](https://docs.autojs6.com/#/runtimeApis) for the shared contract. Node regressions are `node --test tools/nodejs/api/test-mail.js tools/nodejs/api/test-worker-mail.js`; Bun checks are `node tools/host-client/sync-mail.mjs --check` and `node --test tools/host-client/mail.test.mjs`. Physical and packaged-app acceptance is recorded separately in the host audit.
+See [Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for the shared contract. Node regressions are `node --test tools/nodejs/api/test-mail.js tools/nodejs/api/test-worker-mail.js`; Bun checks are `node tools/host-client/sync-mail.mjs --check` and `node --test tools/host-client/mail.test.mjs`. Physical and packaged-app acceptance is recorded separately in the host audit.
 
 
 ## 2026-10-21 Flow core
