@@ -208,11 +208,11 @@ console.log("AutoJs6 Node.js runtime");
 
 تاتي معاملات البناء من `version.properties`, الحد الادنى الحالي ل SDK هو 24 والهدف SDK هو 37.
 
-مكتبة تشغيل Node.js المسماة `libnode.so` (واحدة لكل ABI) غير محفوظة في Git, بل منشورة في GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), وأسماء الملفات وأحجامها وبصمات SHA-256 مسجلة في `app/libnode.lock.json`.
+مكتبة تشغيل Node.js المسماة `libnode.so` (واحدة لكل ABI) غير محفوظة في Git, بل منشورة كملفات مضغوطة بصيغة gzip (`.so.gz`) في GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), وأسماء الملفات المضغوطة والملفات بعد فك الضغط وأحجامها وبصمات SHA-256 مسجلة في `app/libnode.lock.json`.
 
-- التنزيل التلقائي: قبل بناء الشيفرة الأصلية تتحقق مهمة Gradle `:app:prepareNodeLibraries` من `app/src/main/jniLibs/<abi>/libnode.so`, وإذا كان الملف مفقودا أو لا تطابق بصمة SHA-256 الخاصة به يتم تنزيله من Release المذكور والتحقق منه, ويفشل البناء إذا لم تتطابق البصمة. لا حاجة إلى الشبكة عندما تكون الملفات مطابقة.
-- الوضع اليدوي: إذا لم يتمكن البناء من الوصول إلى الشبكة, نزل ملف كل ABI من Release المذكور وأعد تسميته إلى `libnode.so` وضعه في `app/src/main/jniLibs/<abi>/`, وسيتم التحقق منه أثناء البناء بالطريقة نفسها.
-- مواقع تنزيل أخرى: حدد بخاصية Gradle `-Pautojs6.libnode.baseUrl=<url>` أو بمتغير البيئة `AUTOJS6_LIBNODE_BASE_URL` مجلدا يحتوي هذه الملفات بأسمائها في Release, وتدعم العناوين `https://` و `http://` و `file:///`.
+- التنزيل التلقائي: قبل بناء الشيفرة الأصلية تتحقق مهمة Gradle `:app:prepareNodeLibraries` من `app/src/main/jniLibs/<abi>/libnode.so`, وإذا كان الملف مفقودا أو لا تطابق بصمة SHA-256 الخاصة به تنزل الملف المضغوط من Release المذكور وتتحقق منه ثم تفك ضغطه وتتحقق من الناتج, ويفشل البناء إذا لم تتطابق أي بصمة. لا حاجة إلى الشبكة عندما تكون الملفات مطابقة.
+- الوضع اليدوي: إذا لم يتمكن البناء من الوصول إلى الشبكة, نزل ملف `.so.gz` لكل ABI من Release المذكور وفك ضغطه وأعد تسميته إلى `libnode.so` وضعه في `app/src/main/jniLibs/<abi>/`, وسيتم التحقق منه أثناء البناء بالطريقة نفسها.
+- مواقع تنزيل أخرى: حدد بخاصية Gradle `-Pautojs6.libnode.baseUrl=<url>` أو بمتغير البيئة `AUTOJS6_LIBNODE_BASE_URL` مجلدا يحتوي هذه الملفات المضغوطة بأسمائها في Release, وتدعم العناوين `https://` و `http://` و `file:///`.
 
 ******
 

@@ -208,11 +208,11 @@ Release 構建:
 
 構建參數來自 `version.properties`, 目前最低 SDK 為 24, 目標 SDK 為 37.
 
-Node.js 運行庫 `libnode.so` (每個 ABI 一個) 不在 Git 倉庫中, 發佈在 GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), 檔案名稱, 大小與 SHA-256 記錄在 `app/libnode.lock.json`.
+Node.js 運行庫 `libnode.so` (每個 ABI 一個) 不在 Git 倉庫中, 以 gzip 壓縮檔 (`.so.gz`) 發佈在 GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), 壓縮檔與解壓後檔案的檔案名稱, 大小與 SHA-256 記錄在 `app/libnode.lock.json`.
 
-- 自動下載: 構建原生代碼之前, Gradle 任務 `:app:prepareNodeLibraries` 核對 `app/src/main/jniLibs/<abi>/libnode.so`, 檔案缺失或 SHA-256 不符時從上述 Release 下載並校驗, 校驗失敗則構建失敗; 檔案相符時不需要連接網絡.
-- 手動放置: 構建時無法連接網絡的環境, 可以先從上述 Release 下載對應 ABI 的檔案, 改名為 `libnode.so` 放到 `app/src/main/jniLibs/<abi>/`, 構建時同樣會校驗.
-- 其他下載地址: 用 Gradle 屬性 `-Pautojs6.libnode.baseUrl=<地址>` 或環境變數 `AUTOJS6_LIBNODE_BASE_URL` 指定存放這些檔案的目錄, 支援 `https://`, `http://` 與 `file:///` 地址, 檔案名稱與 Release 中的相同.
+- 自動下載: 構建原生代碼之前, Gradle 任務 `:app:prepareNodeLibraries` 核對 `app/src/main/jniLibs/<abi>/libnode.so`, 檔案缺失或 SHA-256 不符時從上述 Release 下載壓縮檔, 校驗後解壓並再次校驗, 校驗失敗則構建失敗; 檔案相符時不需要連接網絡.
+- 手動放置: 構建時無法連接網絡的環境, 可以先從上述 Release 下載對應 ABI 的 `.so.gz` 檔案, 解壓後改名為 `libnode.so` 放到 `app/src/main/jniLibs/<abi>/`, 構建時同樣會校驗.
+- 其他下載地址: 用 Gradle 屬性 `-Pautojs6.libnode.baseUrl=<地址>` 或環境變數 `AUTOJS6_LIBNODE_BASE_URL` 指定存放這些壓縮檔的目錄, 支援 `https://`, `http://` 與 `file:///` 地址, 檔案名稱與 Release 中的相同.
 
 ******
 

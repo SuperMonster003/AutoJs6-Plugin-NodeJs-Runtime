@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Node.js 26.13.0 libnode.so for each ABI. The files are not in Git; the prepareNodeLibraries task checks them before every native build and downloads missing or different ones from <baseUrl>/<asset>. Override baseUrl with the Gradle property autojs6.libnode.baseUrl or the environment variable AUTOJS6_LIBNODE_BASE_URL (http, https or file URL of a directory holding the assets). The size and SHA-256 values must match tools/nodejs/runtime-build/runtime-build.lock.json.",
+  "description": "Node.js 26.13.0 libnode.so for each ABI. The files are not in Git; the prepareNodeLibraries task checks them before every native build. A missing or different file is fetched as the gzip asset <baseUrl>/<asset>, which must match assetSize and assetSha256, then decompressed and checked against size and sha256. Override baseUrl with the Gradle property autojs6.libnode.baseUrl or the environment variable AUTOJS6_LIBNODE_BASE_URL (http, https or file URL of a directory holding the assets). tools/nodejs/runtime-build/pack-libnode-assets.py writes the assets. The size and sha256 values must match tools/nodejs/runtime-build/runtime-build.lock.json.",
   "node": "26.13.0",
   "releaseTag": "libnode-26.13.0",
   "baseUrl": "https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/download/libnode-26.13.0",
@@ -9,23 +9,29 @@
     {
       "abi": "arm64-v8a",
       "path": "app/src/main/jniLibs/arm64-v8a/libnode.so",
-      "asset": "libnode-26.13.0-arm64-v8a.so",
       "size": 120544496,
-      "sha256": "95011070e6094a377682915faa3aa39706fa77b1fc7ca12c114735b7c7a4d430"
+      "sha256": "95011070e6094a377682915faa3aa39706fa77b1fc7ca12c114735b7c7a4d430",
+      "asset": "libnode-26.13.0-arm64-v8a.so.gz",
+      "assetSize": 41411471,
+      "assetSha256": "a85a6b7a4e38e8d9522bcd5037e901389dad59a253daddc2fd0b793e7b0f0c22"
     },
     {
       "abi": "armeabi-v7a",
       "path": "app/src/main/jniLibs/armeabi-v7a/libnode.so",
-      "asset": "libnode-26.13.0-armeabi-v7a.so",
       "size": 113194496,
-      "sha256": "5914bf96ffcb2600ce1db79556141091678263323ae433c50695d6a23b6dc098"
+      "sha256": "5914bf96ffcb2600ce1db79556141091678263323ae433c50695d6a23b6dc098",
+      "asset": "libnode-26.13.0-armeabi-v7a.so.gz",
+      "assetSize": 40597818,
+      "assetSha256": "3591a3ec2c8678af411b2fd87827e39a41f46e5dd75768739a1f2d5b0175b9d6"
     },
     {
       "abi": "x86_64",
       "path": "app/src/main/jniLibs/x86_64/libnode.so",
-      "asset": "libnode-26.13.0-x86_64.so",
       "size": 125836688,
-      "sha256": "d258e619b2ac8b48a45affb14fe39de9210728ed92752c8e4d0d8b18a6495708"
+      "sha256": "d258e619b2ac8b48a45affb14fe39de9210728ed92752c8e4d0d8b18a6495708",
+      "asset": "libnode-26.13.0-x86_64.so.gz",
+      "assetSize": 43132349,
+      "assetSha256": "4f53f17b139b9f7566d90c1487d8b1987d725abff5b63ebcceca48b7ab9d07eb"
     }
   ]
 }

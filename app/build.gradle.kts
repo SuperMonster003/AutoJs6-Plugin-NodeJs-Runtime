@@ -10,6 +10,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipFile
 
 plugins {
@@ -231,10 +232,12 @@ abstract class CollectNodeCliLauncher : DefaultTask() {
 
 /**
  * libnode.so is not stored in Git. Before every native build each ABI's file is checked against
- * app/libnode.lock.json (size and SHA-256); a missing or different file is downloaded from
- * `<baseUrl>/<asset>`, verified, and only then put in place. A download that does not match fails the build.
+ * app/libnode.lock.json (size and SHA-256); a missing or different file is downloaded as the gzip asset
+ * `<baseUrl>/<asset>`, which must match assetSize and assetSha256, then decompressed and checked again
+ * before it is put in place. Any mismatch fails the build.
  * zh-CN: libnode.so 不存放在 Git 中. 每次原生构建前按 app/libnode.lock.json 核对各 ABI 的文件 (大小与 SHA-256);
- * 缺失或不一致时从 `<baseUrl>/<asset>` 下载, 校验通过后才放到原位, 下载的文件不一致则构建失败.
+ * 缺失或不一致时下载 gzip 压缩的 `<baseUrl>/<asset>`, 压缩包须与 assetSize, assetSha256 一致, 解压后再次校验,
+ * 通过后才放到原位; 任何一处不一致都会让构建失败.
  */
 abstract class PrepareNodeLibraries : DefaultTask() {
     @get:InputFile
@@ -295,23 +298,40 @@ abstract class PrepareNodeLibraries : DefaultTask() {
                 Files.move(target.toPath(), aside.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 logger.warn("${target.path} does not match app/libnode.lock.json; moved it to ${aside.path}")
             }
-            val url = "$base/${library.getValue("asset")}"
+            val asset = library.getValue("asset").toString()
+            val assetSize = (library.getValue("assetSize") as Number).toLong()
+            val assetSha256 = library.getValue("assetSha256").toString()
+            val url = "$base/$asset"
             if (offline.get() && (url.startsWith("http://") || url.startsWith("https://"))) {
                 throw GradleException(
-                    "${target.path} is missing and Gradle runs offline. Place the file listed for $abi in app/libnode.lock.json " +
+                    "${target.path} is missing and Gradle runs offline. Place the libnode.so listed for $abi in app/libnode.lock.json " +
                         "there, or set autojs6.libnode.baseUrl / AUTOJS6_LIBNODE_BASE_URL to a file: URL of a directory holding the assets."
                 )
             }
-            val download = state.resolve("download/$abi/${target.name}")
-            download.parentFile.mkdirs()
-            logger.lifecycle("Downloading libnode.so for $abi (${size / (1024 * 1024)} MiB) from $url")
-            fetch(url, download)
+            val downloadDirectory = state.resolve("download/$abi").also { it.mkdirs() }
+            val archive = downloadDirectory.resolve(asset)
+            val download = downloadDirectory.resolve(target.name)
+            logger.lifecycle("Downloading libnode.so for $abi (${assetSize / (1024 * 1024)} MiB gzip) from $url")
+            fetch(url, archive)
+            val actualAssetSize = archive.length()
+            val actualAssetSha256 = sha256Of(archive)
+            if (actualAssetSize != assetSize || actualAssetSha256 != assetSha256) {
+                archive.delete()
+                throw GradleException(
+                    "Downloaded $url does not match app/libnode.lock.json for $abi: " +
+                        "expected $assetSize bytes, SHA-256 $assetSha256; got $actualAssetSize bytes, SHA-256 $actualAssetSha256"
+                )
+            }
+            GZIPInputStream(archive.inputStream(), 1 shl 16).use { input ->
+                download.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
+            }
+            archive.delete()
             val actualSize = download.length()
             val actualSha256 = sha256Of(download)
             if (actualSize != size || actualSha256 != sha256) {
                 download.delete()
                 throw GradleException(
-                    "Downloaded $url does not match app/libnode.lock.json for $abi: " +
+                    "$url decompresses to a file that does not match app/libnode.lock.json for $abi: " +
                         "expected $size bytes, SHA-256 $sha256; got $actualSize bytes, SHA-256 $actualSha256"
                 )
             }

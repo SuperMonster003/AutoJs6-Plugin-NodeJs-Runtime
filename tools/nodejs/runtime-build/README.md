@@ -166,6 +166,14 @@ surface of upstream libnode; applying it to raw libnode would hide required
 Node/V8 symbols. ELF checks do not replace the smoke classes, conformance,
 Debug inspector and device validation required by Roadmap M17.1/M17.2.
 
+`libnode.so` is not in Git. Once the new files are in `app/src/main/jniLibs/<abi>/`
+and their sizes and SHA-256 are in both this lock and `app/libnode.lock.json`, run
+`pack-libnode-assets.py --write-lock`. It writes gzip assets without file name or
+timestamp to `app/releases/libnode-<version>/` and records their sizes and SHA-256
+in `app/libnode.lock.json`; `--check` verifies them again. Upload exactly those
+files to the GitHub Release named by `releaseTag`: `:app:prepareNodeLibraries`
+rejects an asset whose size or SHA-256 differs from the lock.
+
 ## Reconstruct the original Node 24.5 libraries
 
 The checked-in lock records the exact upstream Node 24.5 Android archive and

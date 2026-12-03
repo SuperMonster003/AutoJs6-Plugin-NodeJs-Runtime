@@ -208,11 +208,11 @@ Build Release:
 
 Les parametres de build viennent de `version.properties`, le SDK minimal actuel est 24 et le SDK cible est 37.
 
-La bibliothèque d'exécution Node.js `libnode.so` (une par ABI) n'est pas stockée dans Git. Elle est publiée dans la Release GitHub [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), et les noms de fichiers, tailles et empreintes SHA-256 figurent dans `app/libnode.lock.json`.
+La bibliothèque d'exécution Node.js `libnode.so` (une par ABI) n'est pas stockée dans Git. Elle est publiée sous forme d'archives gzip (`.so.gz`) dans la Release GitHub [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), et les noms de fichiers, tailles et empreintes SHA-256 des archives et des fichiers décompressés figurent dans `app/libnode.lock.json`.
 
-- Téléchargement automatique : avant le build natif, la tâche Gradle `:app:prepareNodeLibraries` vérifie `app/src/main/jniLibs/<abi>/libnode.so`. Un fichier absent ou dont l'empreinte SHA-256 ne correspond pas est téléchargé depuis cette Release puis vérifié, et le build échoue si l'empreinte ne correspond pas. Des fichiers conformes ne nécessitent aucun accès réseau.
-- Placement manuel : si le build n'a pas accès au réseau, téléchargez le fichier de chaque ABI depuis cette Release, renommez-le en `libnode.so` et placez-le dans `app/src/main/jniLibs/<abi>/` ; le build le vérifie de la même façon.
-- Autres emplacements de téléchargement : indiquez avec la propriété Gradle `-Pautojs6.libnode.baseUrl=<url>` ou la variable d'environnement `AUTOJS6_LIBNODE_BASE_URL` un répertoire contenant ces fichiers sous leurs noms de la Release ; les adresses `https://`, `http://` et `file:///` sont prises en charge.
+- Téléchargement automatique : avant le build natif, la tâche Gradle `:app:prepareNodeLibraries` vérifie `app/src/main/jniLibs/<abi>/libnode.so`. Pour un fichier absent ou dont l'empreinte SHA-256 ne correspond pas, elle télécharge l'archive depuis cette Release, la vérifie, la décompresse puis vérifie le résultat, et le build échoue si une empreinte ne correspond pas. Des fichiers conformes ne nécessitent aucun accès réseau.
+- Placement manuel : si le build n'a pas accès au réseau, téléchargez le fichier `.so.gz` de chaque ABI depuis cette Release, décompressez-le, renommez-le en `libnode.so` et placez-le dans `app/src/main/jniLibs/<abi>/` ; le build le vérifie de la même façon.
+- Autres emplacements de téléchargement : indiquez avec la propriété Gradle `-Pautojs6.libnode.baseUrl=<url>` ou la variable d'environnement `AUTOJS6_LIBNODE_BASE_URL` un répertoire contenant ces archives sous leurs noms de la Release ; les adresses `https://`, `http://` et `file:///` sont prises en charge.
 
 ******
 
