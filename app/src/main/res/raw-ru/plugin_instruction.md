@@ -66,4 +66,4 @@ console.log(fs.readFileSync("./hello.txt", "utf8"));
 
 Число одновременно выполняемых скриптов Node.js ограничено параметром "Число параллельных запусков" (по умолчанию 2), остальные ждут в очереди. Его можно изменить на странице настроек плагина.
 
-Модули AutoJs6, доступные скриптам Node.js, и способы их использования см. в [Документация AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis), настройку проектов - в [Project Config](https://docs.autojs6.com/#/projectConfig), дополнительные сведения - на [странице проекта](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).
+Модули AutoJs6, доступные скриптам Node.js, и способы их использования см. в [Документация AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), настройку проектов - в [Project Config](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig), дополнительные сведения - на [странице проекта](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).

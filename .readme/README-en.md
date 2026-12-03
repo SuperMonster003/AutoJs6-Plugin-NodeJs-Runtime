@@ -147,6 +147,7 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 * `Improvement` In packaged apps built with AutoJs6 6.8.1 or later, the gallery, camera, terminal, installer, plugins.tools and yolo modules are unavailable (they are only provided in AutoJs6), and Node.js and Workers behave as AutoJs6 scripts do: isAvailable returns false, terminal.state returns 'unavailable', installer.status returns {available: false, reason}, installer.authorizer.available and plugins.tools.list / providers return an empty array, and the other methods reject with PACKAGED_APP_UNAVAILABLE, whether or not the corresponding plugin is installed on the device
 * `Improvement` In packaged apps built with AutoJs6 6.8.1 or later, the video / audio modules can only record and files.batchRename keeps only its history members (processing and renaming need plugins that are only used in AutoJs6), and Node.js and Workers behave as AutoJs6 scripts do: video / audio isAvailable returns false and cancelAll returns 0, files.batchRename.isAvailable returns false, history returns an empty array, deleteHistory returns false, clearHistory returns 0, undo rejects with UNDO_UNAVAILABLE, and the other methods reject with PACKAGED_APP_UNAVAILABLE, whether or not the corresponding plugin is installed on the device
 * `Improvement` Building the plugin from source no longer needs Git LFS: the Node.js runtime library libnode.so is downloaded from a GitHub Release and verified during the build
+* `Improvement` Updated the links to autojs6.com to their GitHub addresses (the domain expires in March 2027)
 
 # v2.1.0
 
@@ -236,7 +237,7 @@ app/src/main/assets/doc/CHANGELOG-*.md
 
 ******
 
-- AutoJs6 documentation: https://docs.autojs6.com
+- AutoJs6 documentation: https://supermonster003.github.io/AutoJs6-Documentation
 - Node.js official project: https://github.com/nodejs/node
 - Node.js runtime build plan: tools/nodejs/runtime-build/README.md
 - 16 KB page alignment: [master/docs/16kb.md](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/blob/master/docs/16kb.md)

@@ -66,4 +66,4 @@ Ce plugin n'a pas accès au stockage partagé. Accordez à AutoJs6 Node.js Runti
 
 Le nombre de scripts Node.js exécutés en même temps est limité par "Nombre de scripts simultanés" (2 par défaut), et les scripts suivants attendent dans la file. Ce réglage se modifie dans la page des paramètres de ce plugin.
 
-Voir [Documentation AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis) pour les modules d'AutoJs6 disponibles dans les scripts Node.js, [Project Config](https://docs.autojs6.com/#/projectConfig) pour la configuration des projets, et la [page du projet](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime) pour plus d'informations.
+Voir [Documentation AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) pour les modules d'AutoJs6 disponibles dans les scripts Node.js, [Project Config](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig) pour la configuration des projets, et la [page du projet](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime) pour plus d'informations.

@@ -30,7 +30,8 @@
         "images.getScreenCaptureOptions 的 TypeScript 宣告增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他指令碼, 執行或網頁共用螢幕擷取工作階段, 以及工作階段目前的參與者數",
         "在 AutoJs6 6.8.1 或以上產生的打包應用中, gallery, camera, terminal, installer, plugins.tools 與 yolo 模組無法使用 (這些模組只在 AutoJs6 中提供), Node.js 與 Worker 的行為與 AutoJs6 指令碼一致: isAvailable 傳回 false, terminal.state 傳回 'unavailable', installer.status 傳回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 傳回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關",
         "在 AutoJs6 6.8.1 或以上產生的打包應用中, video / audio 模組只能錄製, files.batchRename 只保留歷史成員 (處理與重新命名需要的外掛只在 AutoJs6 中使用), Node.js 與 Worker 的行為與 AutoJs6 指令碼一致: video / audio 的 isAvailable 傳回 false, cancelAll 傳回 0, files.batchRename.isAvailable 傳回 false, history 傳回空陣列, deleteHistory 傳回 false, clearHistory 傳回 0, undo 以 UNDO_UNAVAILABLE 拒絕, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關",
-        "從原始碼建置外掛程式不再需要 Git LFS, Node.js 執行階段函式庫 libnode.so 會在建置時從 GitHub Release 下載並驗證"
+        "從原始碼建置外掛程式不再需要 Git LFS, Node.js 執行階段函式庫 libnode.so 會在建置時從 GitHub Release 下載並驗證",
+        "指向 autojs6.com 的連結改為 GitHub 上的網址 (該網域將於 2027 年 3 月到期)"
       ]
     },
     "v2.1.0": {

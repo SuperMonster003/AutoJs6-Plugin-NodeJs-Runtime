@@ -66,4 +66,4 @@ console.log(fs.readFileSync("./hello.txt", "utf8"));
 
 同時執行的 Node.js 指令碼數受 "平行執行槽數" 限制 (預設 2), 超出的指令碼依序排隊. 可以在本外掛的設定頁中調整.
 
-Node.js 指令碼可以使用的 AutoJs6 模組與寫法見 [AutoJs6 文件 > 執行環境 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis), 專案設定見 [專案設定 (Project Config)](https://docs.autojs6.com/#/projectConfig), 其他資訊見 [專案主頁](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).
+Node.js 指令碼可以使用的 AutoJs6 模組與寫法見 [AutoJs6 文件 > 執行環境 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), 專案設定見 [專案設定 (Project Config)](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig), 其他資訊見 [專案主頁](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).

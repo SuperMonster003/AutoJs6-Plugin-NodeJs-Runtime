@@ -147,6 +147,7 @@ console.log("AutoJs6 Node.js runtime");
 * `优化` 在 AutoJs6 6.8.1 或以上生成的打包应用中, gallery, camera, terminal, installer, plugins.tools 与 yolo 模块不可用 (这些模块只在 AutoJs6 中提供), Node.js 与 Worker 的表现与 AutoJs6 脚本一致: isAvailable 返回 false, terminal.state 返回 'unavailable', installer.status 返回 {available: false, reason}, installer.authorizer.available 与 plugins.tools.list / providers 返回空数组, 其余方法以 PACKAGED_APP_UNAVAILABLE 拒绝, 与设备上是否安装了对应插件无关
 * `优化` 在 AutoJs6 6.8.1 或以上生成的打包应用中, video / audio 模块只能录制, files.batchRename 只保留历史成员 (加工与改名需要的插件只在 AutoJs6 中使用), Node.js 与 Worker 的表现与 AutoJs6 脚本一致: video / audio 的 isAvailable 返回 false, cancelAll 返回 0, files.batchRename.isAvailable 返回 false, history 返回空数组, deleteHistory 返回 false, clearHistory 返回 0, undo 以 UNDO_UNAVAILABLE 拒绝, 其余方法以 PACKAGED_APP_UNAVAILABLE 拒绝, 与设备上是否安装了对应插件无关
 * `优化` 从源码构建插件不再需要 Git LFS, Node.js 运行库 libnode.so 在构建时从 GitHub Release 下载并校验
+* `优化` 指向 autojs6.com 的链接改为 GitHub 上的地址 (该域名将于 2027 年 3 月到期)
 
 # v2.1.0
 
@@ -236,7 +237,7 @@ app/src/main/assets/doc/CHANGELOG-*.md
 
 ******
 
-- AutoJs6 文档: https://docs.autojs6.com
+- AutoJs6 文档: https://supermonster003.github.io/AutoJs6-Documentation
 - Node.js 官方项目: https://github.com/nodejs/node
 - Node.js 运行时构建计划: tools/nodejs/runtime-build/README.md
 - 16 KB page alignment: [master/docs/16kb.md](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/blob/master/docs/16kb.md)

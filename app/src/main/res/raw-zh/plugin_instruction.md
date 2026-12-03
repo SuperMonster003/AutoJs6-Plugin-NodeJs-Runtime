@@ -66,4 +66,4 @@ console.log(fs.readFileSync("./hello.txt", "utf8"));
 
 同时运行的 Node.js 脚本数受 "并行执行槽数" 限制 (默认 2), 超出的脚本依次排队. 可以在本插件的设置页中调整.
 
-Node.js 脚本可以使用的 AutoJs6 模块与写法见 [AutoJs6 文档 > 运行时 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis), 项目配置见 [项目配置 (Project Config)](https://docs.autojs6.com/#/projectConfig), 其他信息见 [项目主页](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).
+Node.js 脚本可以使用的 AutoJs6 模块与写法见 [AutoJs6 文档 > 运行时 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), 项目配置见 [项目配置 (Project Config)](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig), 其他信息见 [项目主页](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).

@@ -147,6 +147,7 @@ AutoJs6 プラグインセンターでプラグインをインストールして
 * `改善` AutoJs6 6.8.1 以降で生成したパッケージアプリでは gallery, camera, terminal, installer, plugins.tools, yolo モジュールを使用できず (これらは AutoJs6 でのみ提供), Node.js と Worker は AutoJs6 スクリプトと同じ動作になる: isAvailable は false, terminal.state は 'unavailable', installer.status は {available: false, reason}, installer.authorizer.available と plugins.tools.list / providers は空の配列を返し, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない
 * `改善` AutoJs6 6.8.1 以降で生成したパッケージアプリでは video / audio モジュールは録画 / 録音のみ, files.batchRename は履歴メンバーのみを使用でき (加工と名前変更に必要なプラグインは AutoJs6 でのみ使用), Node.js と Worker は AutoJs6 スクリプトと同じ動作になる: video / audio の isAvailable は false, cancelAll は 0, files.batchRename.isAvailable は false, history は空の配列, deleteHistory は false, clearHistory は 0 を返し, undo は UNDO_UNAVAILABLE で, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない
 * `改善` ソースからのプラグインのビルドに Git LFS が不要になり, Node.js ランタイムライブラリ libnode.so はビルド時に GitHub Release からダウンロードして検証
+* `改善` autojs6.com へのリンクを GitHub 上のアドレスに変更 (このドメインは 2027 年 3 月で期限切れ)
 
 # v2.1.0
 
@@ -236,7 +237,7 @@ app/src/main/assets/doc/CHANGELOG-*.md
 
 ******
 
-- AutoJs6 ドキュメント: https://docs.autojs6.com
+- AutoJs6 ドキュメント: https://supermonster003.github.io/AutoJs6-Documentation
 - Node.js 公式プロジェクト: https://github.com/nodejs/node
 - Node.js ランタイムビルド計画: tools/nodejs/runtime-build/README.md
 - 16 KB page alignment: [master/docs/16kb.md](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/blob/master/docs/16kb.md)

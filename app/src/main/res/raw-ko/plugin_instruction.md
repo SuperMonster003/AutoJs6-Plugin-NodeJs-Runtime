@@ -66,4 +66,4 @@ AutoJs6 모듈의 메서드는 Promise를 반환하므로 `await`가 필요합�
 
 동시에 실행되는 Node.js 스크립트 수는 "동시 실행 슬롯 수" (기본값 2) 로 제한되며, 초과한 스크립트는 차례로 대기합니다. 이 플러그인의 설정 페이지에서 조정할 수 있습니다.
 
-Node.js 스크립트에서 사용할 수 있는 AutoJs6 모듈과 작성 방법은 [AutoJs6 문서 > 런타임 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis)를, 프로젝트 설정은 [프로젝트 설정 (Project Config)](https://docs.autojs6.com/#/projectConfig)을, 그 밖의 정보는 [프로젝트 페이지](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime)를 참고하십시오.
+Node.js 스크립트에서 사용할 수 있는 AutoJs6 모듈과 작성 방법은 [AutoJs6 문서 > 런타임 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis)를, 프로젝트 설정은 [프로젝트 설정 (Project Config)](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig)을, 그 밖의 정보는 [프로젝트 페이지](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime)를 참고하십시오.

@@ -66,4 +66,4 @@ console.log(fs.readFileSync("./hello.txt", "utf8"));
 
 عدد سكربتات Node.js التي تعمل في الوقت نفسه محدود بـ "عدد عمليات التشغيل المتزامنة" (2 افتراضيا), وتنتظر السكربتات الزائدة في قائمة الانتظار. ويمكن ضبطه في صفحة إعدادات هذه الإضافة.
 
-وحدات AutoJs6 المتاحة لسكربتات Node.js وطريقة استخدامها في [وثائق AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis), وإعداد المشاريع في [Project Config](https://docs.autojs6.com/#/projectConfig), ومعلومات أخرى في [صفحة المشروع](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).
+وحدات AutoJs6 المتاحة لسكربتات Node.js وطريقة استخدامها في [وثائق AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), وإعداد المشاريع في [Project Config](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig), ومعلومات أخرى في [صفحة المشروع](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime).

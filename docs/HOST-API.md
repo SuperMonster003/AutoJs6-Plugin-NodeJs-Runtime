@@ -1103,7 +1103,7 @@ PCM views preserve offsets and are transferred in chunks. Speech operations use 
 
 Speech contract version 3 (host 6.8.1, Node Runtime 2.2.0 and Bun Runtime 0.23.0, 3-Macaw Speech Q153 (c)) matches the AutoJs6 script module. `prepare` / `prepareAsync` load the engines of a model ahead of the first session and hold them with a lease of the client; `release(leaseId)` resolves whether the plugin still held that lease (false for a lease of another client), and `release()` returns every lease of the client and resolves how many the plugin still held. `listen` / `wake` accept `keepLoaded` (`true`, or 1 to 1440 minutes; the `ready` event carries the `leaseId`), and `wake` accepts `background: true` with `paused` / `resumed` events. `speech.resident` offers get / set / enable / disable, the `enabled` getter (a Promise that resolves false instead of rejecting) and `on('hit')` / `off('hit')`, whose Promises settle once the watch is registered or ended; the execution stays alive while a hit listener exists. A plugin without these features answers `FEATURE_UNAVAILABLE`, and so does a host before 6.8.1. Closing the client or ending the execution returns every lease and ends the watch.
 
-See the [runtime reference](https://docs.autojs6.com/#/runtimeApis) for signatures, event types, limits and model license options. Regression commands: `node tools/host-client/sync-speech.mjs --check` in Bun, and `node --test tools/nodejs/api/test-speech.js tools/nodejs/api/test-worker-speech.js` in Node.
+See the [runtime reference](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for signatures, event types, limits and model license options. Regression commands: `node tools/host-client/sync-speech.mjs --check` in Bun, and `node --test tools/nodejs/api/test-speech.js tools/nodejs/api/test-worker-speech.js` in Node.
 
 Independently signed applications need the build 5621 Runtime Kit and the separate packaged entry of 3-Macaw Speech 1.1.0/build 69 or later. The builder requests org.autojs.plugin.speech.permission.RUNTIME for speech access. Microphone/wake calls also require the application's own declared and granted RECORD_AUDIO permission; WAV/PCM and model operations do not. Applications share the plugin model store and defaults. The original host signature entry stays protected.
 
@@ -1115,7 +1115,7 @@ Reader controls return Promises and events stay on the owning JS thread. Their f
 
 The host uses the actual 3-Folio EPUB implementation and its existing file/resource limits. Independently signed applications require its separate permissioned service and reader alias from 2.1.0, plus a paired Runtime Kit. Builder derives `org.autojs.plugin.epub.permission.RUNTIME` from the declared capability. The plugin checks each book/control handle's creating UID. Protocol versions and AIDL transaction order are unchanged.
 
-See [Runtime APIs](https://docs.autojs6.com/#/runtimeApis) for signatures and shared reader state. Local regressions are `node --test tools/nodejs/api/test-epub.js tools/nodejs/api/test-worker-epub.js`; physical acceptance is recorded separately in the host audit.
+See [Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for signatures and shared reader state. Local regressions are `node --test tools/nodejs/api/test-epub.js tools/nodejs/api/test-worker-epub.js`; physical acceptance is recorded separately in the host audit.
 
 
 ## Mail accounts, messages and watches (2026-10-21)
@@ -1128,7 +1128,7 @@ The bridge reuses the host mail argument checks, streaming downloads and watch r
 
 Independently signed apps need 3-Stamp Mail 2.1.0 and the matching Runtime Kit. Builder derives `org.autojs.plugin.mail.permission.RUNTIME`. This separate entry accepts only credentials supplied by the calling app and pins session/watch handles to its UID. Saved account aliases, account enumeration and background watches remain restricted to the original signature-protected host entry. Account credentials are never bundled automatically.
 
-See [Runtime APIs](https://docs.autojs6.com/#/runtimeApis) for the shared contract. Node regressions are `node --test tools/nodejs/api/test-mail.js tools/nodejs/api/test-worker-mail.js`; Bun checks are `node tools/host-client/sync-mail.mjs --check` and `node --test tools/host-client/mail.test.mjs`. Physical and packaged-app acceptance is recorded separately in the host audit.
+See [Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for the shared contract. Node regressions are `node --test tools/nodejs/api/test-mail.js tools/nodejs/api/test-worker-mail.js`; Bun checks are `node tools/host-client/sync-mail.mjs --check` and `node --test tools/host-client/mail.test.mjs`. Physical and packaged-app acceptance is recorded separately in the host audit.
 
 
 ## 2026-10-21 Flow core

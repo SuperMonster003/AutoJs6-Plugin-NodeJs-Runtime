@@ -27,6 +27,7 @@
 * `Улучшение` В упакованных приложениях, собранных AutoJs6 6.8.1 или новее, модули gallery, camera, terminal, installer, plugins.tools и yolo недоступны (они есть только в AutoJs6), а Node.js и Worker ведут себя так же, как скрипты AutoJs6: isAvailable возвращает false, terminal.state возвращает 'unavailable', installer.status возвращает {available: false, reason}, installer.authorizer.available и plugins.tools.list / providers возвращают пустой массив, а остальные методы отклоняются с PACKAGED_APP_UNAVAILABLE, независимо от того, установлен ли на устройстве соответствующий плагин
 * `Улучшение` В упакованных приложениях, собранных AutoJs6 6.8.1 или новее, модули video / audio могут только записывать, у files.batchRename остаются только методы истории (обработка и переименование требуют плагинов, которые используются только в AutoJs6), а Node.js и Worker ведут себя так же, как скрипты AutoJs6: isAvailable у video / audio возвращает false, cancelAll возвращает 0, files.batchRename.isAvailable возвращает false, history возвращает пустой массив, deleteHistory возвращает false, clearHistory возвращает 0, undo отклоняется с UNDO_UNAVAILABLE, а остальные методы отклоняются с PACKAGED_APP_UNAVAILABLE, независимо от того, установлен ли на устройстве соответствующий плагин
 * `Улучшение` Для сборки плагина из исходников больше не нужен Git LFS: библиотека Node.js libnode.so загружается из GitHub Release и проверяется во время сборки
+* `Улучшение` Ссылки на autojs6.com заменены адресами на GitHub (срок регистрации домена истекает в марте 2027 года)
 
 # v2.1.0
 

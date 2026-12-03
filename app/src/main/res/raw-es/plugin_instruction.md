@@ -66,4 +66,4 @@ Este plugin no tiene acceso al almacenamiento compartido. Conceda a AutoJs6 Node
 
 El número de scripts Node.js que se ejecutan a la vez está limitado por "Ejecuciones simultáneas" (2 por defecto), y los demás esperan en la cola. Se puede ajustar en la página de configuración de este plugin.
 
-Consulte [Documentación de AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis) para los módulos de AutoJs6 disponibles en los scripts Node.js, [Project Config](https://docs.autojs6.com/#/projectConfig) para la configuración de proyectos y la [página del proyecto](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime) para más información.
+Consulte [Documentación de AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) para los módulos de AutoJs6 disponibles en los scripts Node.js, [Project Config](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig) para la configuración de proyectos y la [página del proyecto](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime) para más información.

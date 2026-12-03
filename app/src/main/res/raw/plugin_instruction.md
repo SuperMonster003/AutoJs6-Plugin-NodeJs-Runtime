@@ -66,4 +66,4 @@ This plugin has no access to shared storage. Grant AutoJs6 Node.js Runtime all f
 
 The number of Node.js scripts running at the same time is limited by "Parallel execution slots" (2 by default), and further scripts wait in the queue. It can be adjusted on this plugin's settings page.
 
-See [AutoJs6 documentation > Runtime APIs](https://docs.autojs6.com/#/runtimeApis) for the AutoJs6 modules available to Node.js scripts, [Project Config](https://docs.autojs6.com/#/projectConfig) for project settings, and the [project homepage](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime) for more information.
+See [AutoJs6 documentation > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for the AutoJs6 modules available to Node.js scripts, [Project Config](https://supermonster003.github.io/AutoJs6-Documentation/#/projectConfig) for project settings, and the [project homepage](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime) for more information.
