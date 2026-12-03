@@ -1450,3 +1450,29 @@ async function recordingSmoke(path: string) {
   await workerRecorder.stop();
 }
 void recordingSmoke;
+
+// 3-Macaw Speech 1.7.0: word times, yielding the microphone to other apps and MICROPHONE_BUSY.
+// Pausing wake sessions and the resident wake word is offered by the Rhino module only (3-Macaw Speech Q202 (a)).
+import speechModule = require("autojs6:speech");
+async function speechTimestampsSmoke(file: string) {
+  const heard: speechModule.Recognition = await speechModule.recognize(file, { timestamps: true });
+  for (const segment of heard.segments) {
+    const words: speechModule.Word[] | undefined = segment.words;
+    if (words && words.length > 0) { const start: number = words[0].startMillis; void start; }
+  }
+  const session = await speechModule.listen({ timestamps: true });
+  session.on("final", event => { const words: speechModule.Word[] | undefined = event.words; void words; });
+  session.on("warning", problem => { const busy: boolean = problem.code === "MICROPHONE_BUSY"; void busy; });
+  const waking = await speechModule.wake("hello", { background: true, autoYield: true, thenListen: { timestamps: true } });
+  // @ts-expect-error pause / resume are offered by the Rhino module only.
+  void waking.pause;
+  const config: speechModule.ResidentConfig = await speechModule.resident.set({ autoYield: false });
+  const yielding: boolean | undefined = config.autoYield;
+  const paused: boolean | undefined = config.paused;
+  void yielding; void paused;
+  // @ts-expect-error resident.paused is offered by the Rhino module only.
+  void speechModule.resident.paused;
+  const feature: speechModule.Feature = "speechTimestamps";
+  void feature;
+}
+void speechTimestampsSmoke;
