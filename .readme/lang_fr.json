@@ -55,13 +55,17 @@
     "Les scripts principaux et Workers chargent les addons natifs Android avec Node; process.dlopen et .node sont natifs, sans liste propre au plugin de signatures ou de hachages; native-addon fournit trois ABI alignées sur 16 KB et une compilation NDK/CMake hors ligne; les incompatibilités ABI ou fichiers invalides produisent des erreurs Node telles que ERR_DLOPEN_FAILED, sans NDK ni Python embarqués sur l'appareil",
     "Inspector fonctionne dans les versions Debug et Release après autorisation explicite de l'hôte; inspector et inspector/promises conservent les modules natifs Node, avec Session dans les scripts et Workers, écoute sur 127.0.0.1 uniquement et sans attente bloquante; sans autorisation url() renvoie undefined et l'activation ainsi que la création de Session restent désactivées",
     "install/update/remove de package_manager acceptent les spécifications npm et exécutent npm fourni dans le projet; npm.cli/exec/runScript/pack utilisent la CLI réelle, avec registry/proxy/cycle de vie selon npm et le .npmrc du projet, sortie en continu et codes d'erreur npm; les fichiers CLI sont préparés au premier appel et les requêtes objet conservent le contrat du stockage local de l'hôte",
-    "Branche Node.js 24 : le plugin 1.x (Node.js 24.21.0) est maintenu sur la branche `release/1.x`, uniquement avec des mises à jour de sécurité, jusqu'au 2028-04-30 (fin de vie de Node.js 24)."
+    "Branche Node.js 24 : le code source du plugin 1.x (Node.js 24.21.0) se trouve sur la branche `release/1.x`. Le projet n'est plus maintenu ; ni la 1.x ni la 2.x ne recevront de mises à jour."
   ],
   "h3_release_history": "Historique Des Versions",
   "h5_for_more_release_history": "Pour plus d'historique des versions",
   "h3_build": "Build",
   "text_release_build": "Build Release",
   "p_build_params": "Les parametres de build viennent de `version.properties`, le SDK minimal actuel est 24 et le SDK cible est 37",
+  "p_build_libnode": "La bibliothèque d'exécution Node.js `libnode.so` (une par ABI) n'est pas stockée dans Git. Elle est publiée dans la Release GitHub [libnode-26.13.0]({{ libnode_release_url }}), et les noms de fichiers, tailles et empreintes SHA-256 figurent dans `app/libnode.lock.json`",
+  "li_build_libnode_auto": "Téléchargement automatique : avant le build natif, la tâche Gradle `:app:prepareNodeLibraries` vérifie `app/src/main/jniLibs/<abi>/libnode.so`. Un fichier absent ou dont l'empreinte SHA-256 ne correspond pas est téléchargé depuis cette Release puis vérifié, et le build échoue si l'empreinte ne correspond pas. Des fichiers conformes ne nécessitent aucun accès réseau",
+  "li_build_libnode_manual": "Placement manuel : si le build n'a pas accès au réseau, téléchargez le fichier de chaque ABI depuis cette Release, renommez-le en `libnode.so` et placez-le dans `app/src/main/jniLibs/<abi>/` ; le build le vérifie de la même façon",
+  "li_build_libnode_mirror": "Autres emplacements de téléchargement : indiquez avec la propriété Gradle `-Pautojs6.libnode.baseUrl=<url>` ou la variable d'environnement `AUTOJS6_LIBNODE_BASE_URL` un répertoire contenant ces fichiers sous leurs noms de la Release ; les adresses `https://`, `http://` et `file:///` sont prises en charge",
   "h3_resource_layout": "Structure Des Ressources",
   "p_resource_layout": "`strings.xml` contient les descriptions localisees du plugin; `plugin_instruction.md` contient les instructions d'utilisation affichees par l'hote. Les fichiers README et CHANGELOG sont generes depuis des sources JSON par `.python/generate_markdown.py`",
   "h3_links": "Liens",

@@ -6,7 +6,7 @@
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `新增` Node.js 與 Worker 的 camera 模組與 AutoJs6 指令碼一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 開啟會話後逐影格分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每個影格在回呼結束後自動回收, 處理不及時以新影格取代舊影格並計入捨棄影格數; 只需宣告新增的 camera 能力, 影格與照片都不需要 image 能力 (照片用 camera.recycle 回收); camera-frames 範例示範逐影格分析與拍照
 * `新增` 相機會話關閉時 close 事件提供原因 (script, host, pluginUi, cameraDisconnected, policy, error); 使用者在 3-Prism Camera 的介面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 指令碼相同
@@ -26,6 +26,7 @@
 * `優化` images.getScreenCaptureOptions 的 TypeScript 宣告增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他指令碼, 執行或網頁共用螢幕擷取工作階段, 以及工作階段目前的參與者數
 * `優化` 在 AutoJs6 6.8.1 或以上產生的打包應用中, gallery, camera, terminal, installer, plugins.tools 與 yolo 模組無法使用 (這些模組只在 AutoJs6 中提供), Node.js 與 Worker 的行為與 AutoJs6 指令碼一致: isAvailable 傳回 false, terminal.state 傳回 'unavailable', installer.status 傳回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 傳回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關
 * `優化` 在 AutoJs6 6.8.1 或以上產生的打包應用中, video / audio 模組只能錄製, files.batchRename 只保留歷史成員 (處理與重新命名需要的外掛只在 AutoJs6 中使用), Node.js 與 Worker 的行為與 AutoJs6 指令碼一致: video / audio 的 isAvailable 傳回 false, cancelAll 傳回 0, files.batchRename.isAvailable 傳回 false, history 傳回空陣列, deleteHistory 傳回 false, clearHistory 傳回 0, undo 以 UNDO_UNAVAILABLE 拒絕, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關
+* `優化` 從原始碼建置外掛程式不再需要 Git LFS, Node.js 執行階段函式庫 libnode.so 會在建置時從 GitHub Release 下載並驗證
 
 # v2.1.0
 
@@ -49,7 +50,7 @@
 
 ###### 2026/10/30
 
-* `提示` 外掛程式 2.0.0 起使用 Node.js 26, 移除了 Node.js 24 中已棄用的部分介面 (例如 SlowBuffer, fs.rmdir 的 recursive 選項, fs.F_OK 等常數, assert.CallTracker 和 node:_stream_wrap), 依賴它們的指令碼需要改寫; 需要繼續使用 Node.js 24 時可以解除安裝 2.x 後安裝 1.x 版本 (只接收安全性更新, 維護到 2028-04-30)
+* `提示` 外掛程式 2.0.0 起使用 Node.js 26, 移除了 Node.js 24 中已棄用的部分介面 (例如 SlowBuffer, fs.rmdir 的 recursive 選項, fs.F_OK 等常數, assert.CallTracker 和 node:_stream_wrap), 依賴它們的指令碼需要改寫; 需要繼續使用 Node.js 24 時可以解除安裝 2.x 後安裝 1.x 版本 (專案已停止維護, 1.x 與 2.x 都不再更新)
 * `提示` 直接呼叫 V8 介面編譯的 native addon (.node) 需要針對 Node.js 26 重新編譯, 基於 Node-API 的擴充功能不受影響
 * `新增` Node.js 26 內建的 Temporal 全域物件, 可直接處理日期, 時間, 時區與曆法, 不需要額外安裝函式庫
 * `新增` Node.js 與 Worker 的 app, shell 和 shizuku 模組與 AutoJs6 指令碼一致, 包括分身應用程式的啟動, 解除安裝與停止, 指令按 Shizuku, root, 一般 shell 的順序選擇可用的方式執行, 結果以 Promise 傳回

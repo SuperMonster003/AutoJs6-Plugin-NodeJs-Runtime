@@ -6,7 +6,7 @@
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `Nuevo` El módulo camera de Node.js y Worker coincide con los scripts AutoJs6 (requiere 3-Prism Camera 1.0.0 o posterior y AutoJs6 6.8.1 o posterior): lista las lentes, toma fotos y abre una sesión para analizar fotogramas uno a uno y controlar el flash, el zoom, la exposición y el enfoque, con resultados como Promise; cada fotograma se recicla automáticamente al terminar su callback, y cuando un script se retrasa, los fotogramas nuevos reemplazan a los anteriores y se cuentan como descartados; solo hay que declarar la nueva capacidad camera: los fotogramas y las fotos no requieren la capacidad image (las fotos se reciclan con camera.recycle); el ejemplo camera-frames demuestra el análisis fotograma a fotograma y la toma de fotos
 * `Nuevo` Al cerrarse una sesión de cámara, el evento close indica el motivo (script, host, pluginUi, cameraDisconnected, policy, error); cuando el usuario toma el control de la cámara en la interfaz de 3-Prism Camera (pluginUi), la ejecución actual termina, igual que en los scripts AutoJs6
@@ -26,6 +26,7 @@
 * `Mejora` La declaración TypeScript de images.getScreenCaptureOptions incluye las propiedades shared y participants (requiere AutoJs6 6.8.1 o posterior), que indican si esta ejecución comparte su sesión de captura de pantalla con otros scripts, ejecuciones o páginas web y cuántos participantes tiene la sesión en ese momento
 * `Mejora` En las aplicaciones empaquetadas con AutoJs6 6.8.1 o posterior, los módulos gallery, camera, terminal, installer, plugins.tools y yolo no están disponibles (solo se ofrecen en AutoJs6), y Node.js y los Workers se comportan como los scripts de AutoJs6: isAvailable devuelve false, terminal.state devuelve 'unavailable', installer.status devuelve {available: false, reason}, installer.authorizer.available y plugins.tools.list / providers devuelven un array vacío, y los demás métodos se rechazan con PACKAGED_APP_UNAVAILABLE, esté o no instalado el plugin correspondiente en el dispositivo
 * `Mejora` En las aplicaciones empaquetadas con AutoJs6 6.8.1 o posterior, los módulos video / audio solo pueden grabar y files.batchRename solo conserva sus miembros de historial (el procesamiento y el cambio de nombre necesitan plugins que solo se usan en AutoJs6), y Node.js y los Workers se comportan como los scripts de AutoJs6: isAvailable de video / audio devuelve false y cancelAll devuelve 0, files.batchRename.isAvailable devuelve false, history devuelve un array vacío, deleteHistory devuelve false, clearHistory devuelve 0, undo se rechaza con UNDO_UNAVAILABLE, y los demás métodos se rechazan con PACKAGED_APP_UNAVAILABLE, esté o no instalado el plugin correspondiente en el dispositivo
+* `Mejora` Compilar el plugin desde el código fuente ya no requiere Git LFS: la biblioteca de Node.js libnode.so se descarga de una Release de GitHub y se verifica durante la compilación
 
 # v2.1.0
 
@@ -49,7 +50,7 @@
 
 ###### 2026/10/30
 
-* `Nota` Desde el plugin 2.0.0 los scripts se ejecutan con Node.js 26, que elimina algunas API obsoletas en Node.js 24 (por ejemplo SlowBuffer, la opción recursive de fs.rmdir, constantes como fs.F_OK, assert.CallTracker y node:_stream_wrap); los scripts que las usan deben actualizarse. Para seguir con Node.js 24, desinstale la versión 2.x e instale una versión 1.x (solo actualizaciones de seguridad, mantenida hasta 2028-04-30)
+* `Nota` Desde el plugin 2.0.0 los scripts se ejecutan con Node.js 26, que elimina algunas API obsoletas en Node.js 24 (por ejemplo SlowBuffer, la opción recursive de fs.rmdir, constantes como fs.F_OK, assert.CallTracker y node:_stream_wrap); los scripts que las usan deben actualizarse. Para seguir con Node.js 24, desinstale la versión 2.x e instale una versión 1.x (el proyecto ya no se mantiene; ni 1.x ni 2.x recibirán más actualizaciones)
 * `Nota` Los addons nativos (.node) compilados directamente contra V8 deben recompilarse para Node.js 26; los addons de Node-API no se ven afectados
 * `Nuevo` El objeto global Temporal incluido en Node.js 26 maneja fechas, horas, zonas horarias y calendarios sin bibliotecas adicionales
 * `Nuevo` Módulos app, shell y shizuku para Node.js y Workers coherentes con los scripts de AutoJs6, incluido iniciar, desinstalar y detener apps duplicadas (clonadas); los comandos se ejecutan mediante Shizuku, root o la shell normal, la primera disponible, y devuelven Promises

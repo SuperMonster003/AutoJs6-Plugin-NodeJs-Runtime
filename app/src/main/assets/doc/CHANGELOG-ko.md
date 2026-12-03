@@ -6,7 +6,7 @@
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `추가` Node.js 및 Worker의 camera 모듈이 AutoJs6 스크립트와 일치 (3-Prism Camera 1.0.0 이상 및 AutoJs6 6.8.1 이상 필요): 렌즈 목록, 사진 촬영, 세션을 열어 프레임을 하나씩 분석하고 플래시, 줌, 노출 및 초점을 제어하며 결과는 Promise로 반환; 각 프레임은 콜백이 끝나면 자동으로 회수되고, 처리가 밀리면 새 프레임이 이전 프레임을 대체하며 버린 프레임 수에 집계됨; 새 camera 기능만 선언하면 되며 프레임과 사진에는 image 기능이 필요 없음 (사진은 camera.recycle로 회수); camera-frames 예제로 프레임별 분석과 사진 촬영을 제공
 * `추가` 카메라 세션이 닫히면 close 이벤트가 이유 (script, host, pluginUi, cameraDisconnected, policy, error)를 알림; 사용자가 3-Prism Camera 화면에서 카메라를 넘겨받으면 (pluginUi) 이번 실행도 함께 종료되며 AutoJs6 스크립트와 동일
@@ -26,6 +26,7 @@
 * `개선` images.getScreenCaptureOptions의 TypeScript 선언에 shared와 participants 속성 추가 (AutoJs6 6.8.1 이상 필요), 이번 실행이 다른 스크립트, 실행 또는 웹 페이지와 화면 캡처 세션을 공유하는지 여부와 세션의 현재 참여자 수를 나타냄
 * `개선` AutoJs6 6.8.1 이상으로 생성한 패키지 앱에서는 gallery, camera, terminal, installer, plugins.tools 및 yolo 모듈을 사용할 수 없으며 (이 모듈들은 AutoJs6에서만 제공), Node.js와 Worker는 AutoJs6 스크립트와 동일하게 동작함: isAvailable은 false, terminal.state는 'unavailable', installer.status는 {available: false, reason}, installer.authorizer.available과 plugins.tools.list / providers는 빈 배열을 반환하고, 그 밖의 메서드는 PACKAGED_APP_UNAVAILABLE로 거부함; 기기에 해당 플러그인이 설치되어 있는지와 관계없음
 * `개선` AutoJs6 6.8.1 이상으로 생성한 패키지 앱에서는 video / audio 모듈은 녹화 / 녹음만, files.batchRename은 기록 멤버만 사용할 수 있으며 (가공과 이름 변경에 필요한 플러그인은 AutoJs6에서만 사용), Node.js와 Worker는 AutoJs6 스크립트와 동일하게 동작함: video / audio의 isAvailable은 false, cancelAll은 0, files.batchRename.isAvailable은 false, history는 빈 배열, deleteHistory는 false, clearHistory는 0을 반환하고, undo는 UNDO_UNAVAILABLE로, 그 밖의 메서드는 PACKAGED_APP_UNAVAILABLE로 거부함; 기기에 해당 플러그인이 설치되어 있는지와 관계없음
+* `개선` 소스에서 플러그인을 빌드할 때 Git LFS가 더 이상 필요하지 않으며, Node.js 런타임 라이브러리 libnode.so는 빌드 시 GitHub Release에서 다운로드하여 검증
 
 # v2.1.0
 
@@ -49,7 +50,7 @@
 
 ###### 2026/10/30
 
-* `힌트` 플러그인 2.0.0부터 Node.js 26에서 실행되며, Node.js 24에서 지원 중단된 일부 API (SlowBuffer, fs.rmdir의 recursive 옵션, fs.F_OK 등의 상수, assert.CallTracker, node:_stream_wrap 등) 가 제거되어 이를 사용하는 스크립트는 수정해야 함; Node.js 24를 계속 사용하려면 2.x를 제거한 뒤 1.x 버전을 설치 (보안 업데이트만 제공, 2028-04-30까지 유지)
+* `힌트` 플러그인 2.0.0부터 Node.js 26에서 실행되며, Node.js 24에서 지원 중단된 일부 API (SlowBuffer, fs.rmdir의 recursive 옵션, fs.F_OK 등의 상수, assert.CallTracker, node:_stream_wrap 등) 가 제거되어 이를 사용하는 스크립트는 수정해야 함; Node.js 24를 계속 사용하려면 2.x를 제거한 뒤 1.x 버전을 설치 (프로젝트 유지 관리가 종료되어 1.x와 2.x 모두 더 이상 업데이트되지 않음)
 * `힌트` V8 API를 직접 사용해 빌드한 native addon (.node) 은 Node.js 26용으로 다시 빌드해야 하며, Node-API 기반 확장은 영향 없음
 * `추가` Node.js 26에 내장된 Temporal 전역 객체로 추가 라이브러리 없이 날짜, 시간, 시간대, 달력을 처리
 * `추가` Node.js/Worker에 AutoJs6 스크립트와 같은 app, shell, shizuku 모듈 추가, 듀얼 (복제) 앱의 실행, 제거, 중지를 포함하며 명령은 Shizuku, root, 일반 shell 중 먼저 사용 가능한 방식으로 실행되고 Promise를 반환

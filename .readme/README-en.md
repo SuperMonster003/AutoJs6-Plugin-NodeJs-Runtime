@@ -116,7 +116,7 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 - Android native addons load through Node in main scripts and Workers: process.dlopen and the .node extension are native, with no plugin-specific signature or hash allowlist; native-addon provides Node-API binaries for three ABIs with 16 KB alignment and an offline NDK/CMake build; wrong ABI or invalid binaries report Node errors such as ERR_DLOPEN_FAILED, while a device NDK/Python build toolchain is not bundled
 - Inspector supports Debug and Release builds after an explicit host request; inspector and inspector/promises keep native module identity, sessions work in root scripts and Workers, listeners bind only to 127.0.0.1 and blocking waits are unavailable; without permission url() returns undefined while activation and Session creation remain disabled
 - package_manager install/update/remove accept npm package specs and run the bundled npm in the workspace; npm.cli/exec/runScript/pack use the real CLI, registry/proxy/lifecycle options follow npm and project .npmrc, output streams back and failures retain npm codes; CLI assets are prepared only on first use, while object requests keep the existing host local-store contract
-- Node.js 24 line: plugin 1.x (Node.js 24.21.0) is maintained on the `release/1.x` branch with security updates only, until 2028-04-30 (end of life of Node.js 24).
+- Node.js 24 line: the source of plugin 1.x (Node.js 24.21.0) is on the `release/1.x` branch. The project is no longer maintained; neither 1.x nor 2.x will receive further updates.
 
 ******
 
@@ -126,7 +126,7 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `Feature` The Node.js and Worker camera module matches AutoJs6 scripts (requires 3-Prism Camera 1.0.0 or later and AutoJs6 6.8.1 or later): list lenses, take pictures, and open a session to analyze frames one by one and control the flash, zoom, exposure and focus, with results returned as Promise values; each frame is recycled automatically when its callback ends, and when a script falls behind, newer frames replace older ones and are counted as dropped; only the new camera capability needs to be declared: frames and pictures need no image capability (pictures are recycled with camera.recycle); the camera-frames sample demonstrates frame analysis and taking a picture
 * `Feature` When a camera session closes, the close event reports the reason (script, host, pluginUi, cameraDisconnected, policy, error); when the user takes over the camera in the 3-Prism Camera interface (pluginUi), the current execution ends, as in AutoJs6 scripts
@@ -146,6 +146,7 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 * `Improvement` The TypeScript declaration of images.getScreenCaptureOptions gains the shared and participants properties (requires AutoJs6 6.8.1 or later), telling whether this execution shares its screen capture session with other scripts, executions or web pages and how many participants the session currently has
 * `Improvement` In packaged apps built with AutoJs6 6.8.1 or later, the gallery, camera, terminal, installer, plugins.tools and yolo modules are unavailable (they are only provided in AutoJs6), and Node.js and Workers behave as AutoJs6 scripts do: isAvailable returns false, terminal.state returns 'unavailable', installer.status returns {available: false, reason}, installer.authorizer.available and plugins.tools.list / providers return an empty array, and the other methods reject with PACKAGED_APP_UNAVAILABLE, whether or not the corresponding plugin is installed on the device
 * `Improvement` In packaged apps built with AutoJs6 6.8.1 or later, the video / audio modules can only record and files.batchRename keeps only its history members (processing and renaming need plugins that are only used in AutoJs6), and Node.js and Workers behave as AutoJs6 scripts do: video / audio isAvailable returns false and cancelAll returns 0, files.batchRename.isAvailable returns false, history returns an empty array, deleteHistory returns false, clearHistory returns 0, undo rejects with UNDO_UNAVAILABLE, and the other methods reject with PACKAGED_APP_UNAVAILABLE, whether or not the corresponding plugin is installed on the device
+* `Improvement` Building the plugin from source no longer needs Git LFS: the Node.js runtime library libnode.so is downloaded from a GitHub Release and verified during the build
 
 # v2.1.0
 
@@ -169,7 +170,7 @@ Install and enable the plugin in the AutoJs6 plugin center, then start Node.js s
 
 ###### 2026/10/30
 
-* `Hint` From plugin 2.0.0 on, scripts run on Node.js 26, which removes some APIs deprecated in Node.js 24 (for example SlowBuffer, the recursive option of fs.rmdir, constants such as fs.F_OK, assert.CallTracker and node:_stream_wrap); scripts that use them need updating. To stay on Node.js 24, uninstall 2.x and install a 1.x version (security updates only, maintained until 2028-04-30)
+* `Hint` From plugin 2.0.0 on, scripts run on Node.js 26, which removes some APIs deprecated in Node.js 24 (for example SlowBuffer, the recursive option of fs.rmdir, constants such as fs.F_OK, assert.CallTracker and node:_stream_wrap); scripts that use them need updating. To stay on Node.js 24, uninstall 2.x and install a 1.x version (the project is no longer maintained; neither 1.x nor 2.x will receive further updates)
 * `Hint` Native addons (.node) built directly against V8 must be rebuilt for Node.js 26; Node-API addons are not affected
 * `Feature` The Temporal global built into Node.js 26 handles dates, times, time zones and calendars without extra libraries
 * `Feature` app, shell and shizuku modules for Node.js and Workers matching AutoJs6 scripts, including launching, uninstalling and stopping dual (cloned) apps; commands run through Shizuku, root or the plain shell, whichever is available first, and return Promises
@@ -205,6 +206,12 @@ Release build:
 ```
 
 Build parameters come from `version.properties`, the current minimum SDK is 24 and target SDK is 37.
+
+The Node.js runtime library `libnode.so` (one per ABI) is not stored in Git. It is published in the GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), and the file names, sizes and SHA-256 digests are listed in `app/libnode.lock.json`.
+
+- Automatic download: before the native build, the Gradle task `:app:prepareNodeLibraries` checks `app/src/main/jniLibs/<abi>/libnode.so`. A missing or mismatching file is downloaded from that Release and verified, and the build fails if the digest does not match. Matching files need no network access.
+- Manual placement: where the build cannot reach the network, download the file for each ABI from that Release, rename it to `libnode.so` and put it in `app/src/main/jniLibs/<abi>/`; the build verifies it the same way.
+- Other download locations: set the Gradle property `-Pautojs6.libnode.baseUrl=<url>` or the environment variable `AUTOJS6_LIBNODE_BASE_URL` to a directory holding these files under their Release names; `https://`, `http://` and `file:///` addresses are supported.
 
 ******
 

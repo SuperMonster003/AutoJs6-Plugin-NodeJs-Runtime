@@ -55,13 +55,17 @@
     "يمكن للسكربت الرئيسي و Worker تحميل إضافات Android الأصلية عبر Node; تستخدم process.dlopen وامتداد .node السلوك الأصلي دون قوائم توقيعات أو بصمات خاصة بالإضافة; يوفر native-addon ملفات Node-API لثلاث واجهات ABI بمحاذاة 16 KB وبناء NDK/CMake دون اتصال; تعيد الملفات التالفة أو ABI غير المتوافقة أخطاء Node مثل ERR_DLOPEN_FAILED, ولا يتم تضمين NDK أو Python على الجهاز",
     "يدعم Inspector إصدارات Debug وRelease بعد إذن صريح من المضيف; يحتفظ inspector وinspector/promises بوحدات Node الأصلية ويدعمان Session في النصوص الرئيسية وWorker, مع الاستماع على 127.0.0.1 فقط ودون انتظار حاجب; دون إذن تعيد url() القيمة undefined ويظل التفعيل وإنشاء Session معطلين",
     "تقبل install/update/remove في package_manager مواصفات حزم npm وتشغل npm المرفق في مساحة العمل; تستخدم npm.cli/exec/runScript/pack سطر الأوامر الفعلي وتتبع إعدادات registry والوكيل ودورة الحياة npm وملف .npmrc للمشروع, مع بث المخرجات والاحتفاظ برموز أخطاء npm; تجهز ملفات CLI عند أول استخدام وتحتفظ طلبات الكائنات بعقد التخزين المحلي للمضيف",
-    "إصدارات Node.js 24: تتم صيانة الإضافة 1.x (Node.js 24.21.0) في الفرع `release/1.x` بتحديثات الأمان فقط حتى 2028-04-30 (نهاية دعم Node.js 24)."
+    "إصدارات Node.js 24: الشيفرة المصدرية للإضافة 1.x (Node.js 24.21.0) موجودة في الفرع `release/1.x`. توقفت صيانة المشروع, ولن يتم تحديث 1.x ولا 2.x بعد الآن."
   ],
   "h3_release_history": "سجل الاصدارات",
   "h5_for_more_release_history": "لمزيد من سجل الاصدارات",
   "h3_build": "البناء",
   "text_release_build": "بناء Release",
   "p_build_params": "تاتي معاملات البناء من `version.properties`, الحد الادنى الحالي ل SDK هو 24 والهدف SDK هو 37",
+  "p_build_libnode": "مكتبة تشغيل Node.js المسماة `libnode.so` (واحدة لكل ABI) غير محفوظة في Git, بل منشورة في GitHub Release [libnode-26.13.0]({{ libnode_release_url }}), وأسماء الملفات وأحجامها وبصمات SHA-256 مسجلة في `app/libnode.lock.json`",
+  "li_build_libnode_auto": "التنزيل التلقائي: قبل بناء الشيفرة الأصلية تتحقق مهمة Gradle `:app:prepareNodeLibraries` من `app/src/main/jniLibs/<abi>/libnode.so`, وإذا كان الملف مفقودا أو لا تطابق بصمة SHA-256 الخاصة به يتم تنزيله من Release المذكور والتحقق منه, ويفشل البناء إذا لم تتطابق البصمة. لا حاجة إلى الشبكة عندما تكون الملفات مطابقة",
+  "li_build_libnode_manual": "الوضع اليدوي: إذا لم يتمكن البناء من الوصول إلى الشبكة, نزل ملف كل ABI من Release المذكور وأعد تسميته إلى `libnode.so` وضعه في `app/src/main/jniLibs/<abi>/`, وسيتم التحقق منه أثناء البناء بالطريقة نفسها",
+  "li_build_libnode_mirror": "مواقع تنزيل أخرى: حدد بخاصية Gradle `-Pautojs6.libnode.baseUrl=<url>` أو بمتغير البيئة `AUTOJS6_LIBNODE_BASE_URL` مجلدا يحتوي هذه الملفات بأسمائها في Release, وتدعم العناوين `https://` و `http://` و `file:///`",
   "h3_resource_layout": "بنية الموارد",
   "p_resource_layout": "يحتوي `strings.xml` على اوصاف الملحق المترجمة; يحتوي `plugin_instruction.md` على تعليمات الاستخدام التي يعرضها المضيف. يتم توليد README و CHANGELOG من مصادر JSON بواسطة `.python/generate_markdown.py`",
   "h3_links": "روابط",

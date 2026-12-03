@@ -116,7 +116,7 @@ console.log("AutoJs6 Node.js runtime");
 - يمكن للسكربت الرئيسي و Worker تحميل إضافات Android الأصلية عبر Node; تستخدم process.dlopen وامتداد .node السلوك الأصلي دون قوائم توقيعات أو بصمات خاصة بالإضافة; يوفر native-addon ملفات Node-API لثلاث واجهات ABI بمحاذاة 16 KB وبناء NDK/CMake دون اتصال; تعيد الملفات التالفة أو ABI غير المتوافقة أخطاء Node مثل ERR_DLOPEN_FAILED, ولا يتم تضمين NDK أو Python على الجهاز
 - يدعم Inspector إصدارات Debug وRelease بعد إذن صريح من المضيف; يحتفظ inspector وinspector/promises بوحدات Node الأصلية ويدعمان Session في النصوص الرئيسية وWorker, مع الاستماع على 127.0.0.1 فقط ودون انتظار حاجب; دون إذن تعيد url() القيمة undefined ويظل التفعيل وإنشاء Session معطلين
 - تقبل install/update/remove في package_manager مواصفات حزم npm وتشغل npm المرفق في مساحة العمل; تستخدم npm.cli/exec/runScript/pack سطر الأوامر الفعلي وتتبع إعدادات registry والوكيل ودورة الحياة npm وملف .npmrc للمشروع, مع بث المخرجات والاحتفاظ برموز أخطاء npm; تجهز ملفات CLI عند أول استخدام وتحتفظ طلبات الكائنات بعقد التخزين المحلي للمضيف
-- إصدارات Node.js 24: تتم صيانة الإضافة 1.x (Node.js 24.21.0) في الفرع `release/1.x` بتحديثات الأمان فقط حتى 2028-04-30 (نهاية دعم Node.js 24).
+- إصدارات Node.js 24: الشيفرة المصدرية للإضافة 1.x (Node.js 24.21.0) موجودة في الفرع `release/1.x`. توقفت صيانة المشروع, ولن يتم تحديث 1.x ولا 2.x بعد الآن.
 
 ******
 
@@ -126,7 +126,7 @@ console.log("AutoJs6 Node.js runtime");
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `ميزة` تطابق وحدة camera في Node.js و Worker سكربتات AutoJs6 (يتطلب 3-Prism Camera 1.0.0 أو أحدث و AutoJs6 6.8.1 أو أحدث): سرد العدسات والتقاط الصور وفتح جلسة لتحليل الإطارات واحدا تلو الآخر والتحكم بالفلاش والتكبير والتعريض والتركيز, وتعاد النتائج على هيئة Promise; يعاد تدوير كل إطار تلقائيا عند انتهاء رد النداء, وعندما يتأخر النص البرمجي تحل الإطارات الجديدة محل القديمة وتعد ضمن الإطارات المسقطة; يكفي إعلان القدرة الجديدة camera, ولا تتطلب الإطارات والصور القدرة image (يعاد تدوير الصور عبر camera.recycle); يوضح مثال camera-frames تحليل الإطارات واحدا تلو الآخر والتقاط صورة
 * `ميزة` عند إغلاق جلسة الكاميرا يذكر الحدث close السبب (script, host, pluginUi, cameraDisconnected, policy, error); وعندما يتولى المستخدم الكاميرا من واجهة 3-Prism Camera (pluginUi) ينتهي التنفيذ الحالي معها, كما في سكربتات AutoJs6
@@ -146,6 +146,7 @@ console.log("AutoJs6 Node.js runtime");
 * `تحسين` يتضمن تعريف TypeScript لـ images.getScreenCaptureOptions الآن الخاصيتين shared و participants (يتطلب AutoJs6 6.8.1 أو أحدث), وهما تبينان ما إذا كان هذا التنفيذ يتشارك جلسة التقاط الشاشة مع سكربتات أو عمليات تنفيذ أو صفحات ويب أخرى وعدد المشاركين الحاليين في الجلسة
 * `تحسين` في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث لا تتوفر الوحدات gallery و camera و terminal و installer و plugins.tools و yolo (فهي متاحة في AutoJs6 فقط), ويتصرف Node.js و Worker كما تتصرف سكربتات AutoJs6: تعيد isAvailable القيمة false, وتعيد terminal.state القيمة 'unavailable', وتعيد installer.status القيمة {available: false, reason}, وتعيد installer.authorizer.available و plugins.tools.list / providers مصفوفة فارغة, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا
 * `تحسين` في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث يمكن للوحدتين video / audio التسجيل فقط, ولا يبقى من files.batchRename سوى دوال السجل (تحتاج المعالجة وإعادة التسمية إلى إضافات لا تُستخدم إلا في AutoJs6), ويتصرف Node.js و Worker كما تتصرف سكربتات AutoJs6: تعيد isAvailable في video / audio القيمة false, وتعيد cancelAll القيمة 0, وتعيد files.batchRename.isAvailable القيمة false, وتعيد history مصفوفة فارغة, وتعيد deleteHistory القيمة false, وتعيد clearHistory القيمة 0, وتُرفض undo بـ UNDO_UNAVAILABLE, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا
+* `تحسين` لم يعد بناء الإضافة من الشيفرة المصدرية يتطلب Git LFS, إذ يتم تنزيل مكتبة Node.js المسماة libnode.so من GitHub Release والتحقق منها أثناء البناء
 
 # v2.1.0
 
@@ -169,7 +170,7 @@ console.log("AutoJs6 Node.js runtime");
 
 ###### 2026/10/30
 
-* `تلميح` بدءا من الإضافة 2.0.0 تعمل السكربتات على Node.js 26 الذي أزال بعض الواجهات المهملة في Node.js 24 (مثل SlowBuffer وخيار recursive في fs.rmdir والثوابت مثل fs.F_OK و assert.CallTracker و node:_stream_wrap), لذا يجب تعديل السكربتات التي تستخدمها; للبقاء على Node.js 24 أزل تثبيت الإصدار 2.x ثم ثبت إصدارا من 1.x (تحديثات أمنية فقط, مع الصيانة حتى 2028-04-30)
+* `تلميح` بدءا من الإضافة 2.0.0 تعمل السكربتات على Node.js 26 الذي أزال بعض الواجهات المهملة في Node.js 24 (مثل SlowBuffer وخيار recursive في fs.rmdir والثوابت مثل fs.F_OK و assert.CallTracker و node:_stream_wrap), لذا يجب تعديل السكربتات التي تستخدمها; للبقاء على Node.js 24 أزل تثبيت الإصدار 2.x ثم ثبت إصدارا من 1.x (توقفت صيانة المشروع, ولن يتم تحديث 1.x ولا 2.x بعد الآن)
 * `تلميح` يجب إعادة بناء ملفات native addon (.node) المبنية مباشرة على واجهات V8 من أجل Node.js 26, ولا تتأثر الملفات المبنية على Node-API
 * `ميزة` كائن Temporal العام المدمج في Node.js 26 للتعامل مع التواريخ والأوقات والمناطق الزمنية والتقويمات دون مكتبات إضافية
 * `ميزة` وحدات app و shell و shizuku المطابقة لسكربتات AutoJs6 في Node.js و Worker, بما في ذلك تشغيل التطبيقات المزدوجة (المستنسخة) وإزالة تثبيتها وإيقافها; تنفذ الأوامر عبر Shizuku أو root أو shell العادي حسب أول طريقة متاحة وتعيد Promise
@@ -205,6 +206,12 @@ console.log("AutoJs6 Node.js runtime");
 ```
 
 تاتي معاملات البناء من `version.properties`, الحد الادنى الحالي ل SDK هو 24 والهدف SDK هو 37.
+
+مكتبة تشغيل Node.js المسماة `libnode.so` (واحدة لكل ABI) غير محفوظة في Git, بل منشورة في GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), وأسماء الملفات وأحجامها وبصمات SHA-256 مسجلة في `app/libnode.lock.json`.
+
+- التنزيل التلقائي: قبل بناء الشيفرة الأصلية تتحقق مهمة Gradle `:app:prepareNodeLibraries` من `app/src/main/jniLibs/<abi>/libnode.so`, وإذا كان الملف مفقودا أو لا تطابق بصمة SHA-256 الخاصة به يتم تنزيله من Release المذكور والتحقق منه, ويفشل البناء إذا لم تتطابق البصمة. لا حاجة إلى الشبكة عندما تكون الملفات مطابقة.
+- الوضع اليدوي: إذا لم يتمكن البناء من الوصول إلى الشبكة, نزل ملف كل ABI من Release المذكور وأعد تسميته إلى `libnode.so` وضعه في `app/src/main/jniLibs/<abi>/`, وسيتم التحقق منه أثناء البناء بالطريقة نفسها.
+- مواقع تنزيل أخرى: حدد بخاصية Gradle `-Pautojs6.libnode.baseUrl=<url>` أو بمتغير البيئة `AUTOJS6_LIBNODE_BASE_URL` مجلدا يحتوي هذه الملفات بأسمائها في Release, وتدعم العناوين `https://` و `http://` و `file:///`.
 
 ******
 

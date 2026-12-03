@@ -6,7 +6,7 @@
   "changelog_label_dependency": "اعتماد",
   "$data": {
     "v2.2.0": {
-      "released_date": "2026/11/06",
+      "released_date": "2026/12/03",
       "feature": [
         "تطابق وحدة camera في Node.js و Worker سكربتات AutoJs6 (يتطلب 3-Prism Camera 1.0.0 أو أحدث و AutoJs6 6.8.1 أو أحدث): سرد العدسات والتقاط الصور وفتح جلسة لتحليل الإطارات واحدا تلو الآخر والتحكم بالفلاش والتكبير والتعريض والتركيز, وتعاد النتائج على هيئة Promise; يعاد تدوير كل إطار تلقائيا عند انتهاء رد النداء, وعندما يتأخر النص البرمجي تحل الإطارات الجديدة محل القديمة وتعد ضمن الإطارات المسقطة; يكفي إعلان القدرة الجديدة camera, ولا تتطلب الإطارات والصور القدرة image (يعاد تدوير الصور عبر camera.recycle); يوضح مثال camera-frames تحليل الإطارات واحدا تلو الآخر والتقاط صورة",
         "عند إغلاق جلسة الكاميرا يذكر الحدث close السبب (script, host, pluginUi, cameraDisconnected, policy, error); وعندما يتولى المستخدم الكاميرا من واجهة 3-Prism Camera (pluginUi) ينتهي التنفيذ الحالي معها, كما في سكربتات AutoJs6",
@@ -29,7 +29,8 @@
         "تمت مطابقة تعريفات TypeScript لـ video / audio مع خيارات 3-Slate Studio بندا بندا: لخيارات كل طريقة ونتائجها ولحقول المخطط الزمني في compose أنواع دقيقة يستطيع المحرر اقتراحها والتحقق منها; وحذفت من التعريفات الصيغ التي لا تقبلها الإضافة (صيغة webp في frames, و height في frame / thumbnail, وسلسلة dither في toGif), وأصبح flip يقبل both; وعند عدم تحديد الحجم يأخذ video.record حجما افتراضيا يناسب مرمزات H.264 في الجهاز",
         "يتضمن تعريف TypeScript لـ images.getScreenCaptureOptions الآن الخاصيتين shared و participants (يتطلب AutoJs6 6.8.1 أو أحدث), وهما تبينان ما إذا كان هذا التنفيذ يتشارك جلسة التقاط الشاشة مع سكربتات أو عمليات تنفيذ أو صفحات ويب أخرى وعدد المشاركين الحاليين في الجلسة",
         "في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث لا تتوفر الوحدات gallery و camera و terminal و installer و plugins.tools و yolo (فهي متاحة في AutoJs6 فقط), ويتصرف Node.js و Worker كما تتصرف سكربتات AutoJs6: تعيد isAvailable القيمة false, وتعيد terminal.state القيمة 'unavailable', وتعيد installer.status القيمة {available: false, reason}, وتعيد installer.authorizer.available و plugins.tools.list / providers مصفوفة فارغة, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا",
-        "في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث يمكن للوحدتين video / audio التسجيل فقط, ولا يبقى من files.batchRename سوى دوال السجل (تحتاج المعالجة وإعادة التسمية إلى إضافات لا تُستخدم إلا في AutoJs6), ويتصرف Node.js و Worker كما تتصرف سكربتات AutoJs6: تعيد isAvailable في video / audio القيمة false, وتعيد cancelAll القيمة 0, وتعيد files.batchRename.isAvailable القيمة false, وتعيد history مصفوفة فارغة, وتعيد deleteHistory القيمة false, وتعيد clearHistory القيمة 0, وتُرفض undo بـ UNDO_UNAVAILABLE, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا"
+        "في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث يمكن للوحدتين video / audio التسجيل فقط, ولا يبقى من files.batchRename سوى دوال السجل (تحتاج المعالجة وإعادة التسمية إلى إضافات لا تُستخدم إلا في AutoJs6), ويتصرف Node.js و Worker كما تتصرف سكربتات AutoJs6: تعيد isAvailable في video / audio القيمة false, وتعيد cancelAll القيمة 0, وتعيد files.batchRename.isAvailable القيمة false, وتعيد history مصفوفة فارغة, وتعيد deleteHistory القيمة false, وتعيد clearHistory القيمة 0, وتُرفض undo بـ UNDO_UNAVAILABLE, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا",
+        "لم يعد بناء الإضافة من الشيفرة المصدرية يتطلب Git LFS, إذ يتم تنزيل مكتبة Node.js المسماة libnode.so من GitHub Release والتحقق منها أثناء البناء"
       ]
     },
     "v2.1.0": {
@@ -57,7 +58,7 @@
     "v2.0.0": {
       "released_date": "2026/10/30",
       "hint": [
-        "بدءا من الإضافة 2.0.0 تعمل السكربتات على Node.js 26 الذي أزال بعض الواجهات المهملة في Node.js 24 (مثل SlowBuffer وخيار recursive في fs.rmdir والثوابت مثل fs.F_OK و assert.CallTracker و node:_stream_wrap), لذا يجب تعديل السكربتات التي تستخدمها; للبقاء على Node.js 24 أزل تثبيت الإصدار 2.x ثم ثبت إصدارا من 1.x (تحديثات أمنية فقط, مع الصيانة حتى 2028-04-30)",
+        "بدءا من الإضافة 2.0.0 تعمل السكربتات على Node.js 26 الذي أزال بعض الواجهات المهملة في Node.js 24 (مثل SlowBuffer وخيار recursive في fs.rmdir والثوابت مثل fs.F_OK و assert.CallTracker و node:_stream_wrap), لذا يجب تعديل السكربتات التي تستخدمها; للبقاء على Node.js 24 أزل تثبيت الإصدار 2.x ثم ثبت إصدارا من 1.x (توقفت صيانة المشروع, ولن يتم تحديث 1.x ولا 2.x بعد الآن)",
         "يجب إعادة بناء ملفات native addon (.node) المبنية مباشرة على واجهات V8 من أجل Node.js 26, ولا تتأثر الملفات المبنية على Node-API"
       ],
       "feature": [

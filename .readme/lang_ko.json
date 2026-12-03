@@ -55,13 +55,17 @@
     "메인 스크립트와 Worker에서 Node를 통해 Android 네이티브 애드온을 로드 가능; process.dlopen과 .node는 기본 동작을 사용하며 별도 서명 또는 해시 허용 목록이 없음; native-addon은 3개 ABI의 16 KB 정렬 Node-API 바이너리와 오프라인 NDK/CMake 빌드를 제공; ABI 불일치나 손상은 ERR_DLOPEN_FAILED 등의 Node 오류로 반환되며 기기용 NDK 또는 Python는 포함하지 않음",
     "호스트의 명시적 허용으로 Debug 및 Release 빌드에서 Inspector 사용 가능; inspector와 inspector/promises는 Node 기본 모듈 객체를 유지하고 메인 스크립트와 Worker에서 Session을 지원하며, 수신 주소는 127.0.0.1로 제한되고 블로킹 대기는 지원하지 않음; 허용되지 않으면 url()은 undefined를 반환하고 활성화 및 Session 생성은 비활성화됨",
     "package_manager의 install/update/remove가 npm 패키지 사양을 받아 작업 공간에서 내장 npm 실행; npm.cli/exec/runScript/pack은 실제 CLI를 사용하고 registry/프록시/수명 주기 옵션은 npm 및 프로젝트 .npmrc를 따르며, 출력을 스트리밍하고 npm 오류 코드를 유지; CLI 파일은 최초 사용 시 준비하고 객체 요청은 기존 호스트 로컬 저장소 계약을 유지",
-    "Node.js 24 계열: 플러그인 1.x (Node.js 24.21.0) 는 `release/1.x` 브랜치에서 보안 업데이트만 제공하며 2028-04-30 (Node.js 24 지원 종료) 까지 유지됩니다."
+    "Node.js 24 계열: 플러그인 1.x (Node.js 24.21.0) 의 소스는 `release/1.x` 브랜치에 있습니다. 프로젝트는 유지 관리가 종료되어 1.x 와 2.x 모두 더 이상 업데이트되지 않습니다."
   ],
   "h3_release_history": "릴리스 기록",
   "h5_for_more_release_history": "더 많은 릴리스 기록",
   "h3_build": "빌드",
   "text_release_build": "Release 빌드",
   "p_build_params": "빌드 매개변수는 `version.properties` 에서 가져오며 현재 최소 SDK 는 24, 대상 SDK 는 37 입니다",
+  "p_build_libnode": "Node.js 런타임 라이브러리 `libnode.so` (ABI 마다 하나) 는 Git 저장소에 포함되지 않고 GitHub Release [libnode-26.13.0]({{ libnode_release_url }}) 에 게시되어 있으며, 파일 이름, 크기와 SHA-256 은 `app/libnode.lock.json` 에 기록되어 있습니다",
+  "li_build_libnode_auto": "자동 다운로드: 네이티브 코드를 빌드하기 전에 Gradle 작업 `:app:prepareNodeLibraries` 가 `app/src/main/jniLibs/<abi>/libnode.so` 를 확인하고, 파일이 없거나 SHA-256 이 일치하지 않으면 위 Release 에서 다운로드하여 검증합니다. 검증에 실패하면 빌드가 실패하며, 파일이 일치하면 네트워크에 연결하지 않습니다",
+  "li_build_libnode_manual": "수동 배치: 빌드 중 네트워크에 연결할 수 없는 환경에서는 위 Release 에서 ABI 별 파일을 내려받아 이름을 `libnode.so` 로 바꾸고 `app/src/main/jniLibs/<abi>/` 에 넣으면 됩니다. 빌드할 때 똑같이 검증합니다",
+  "li_build_libnode_mirror": "다른 다운로드 위치: Gradle 속성 `-Pautojs6.libnode.baseUrl=<주소>` 또는 환경 변수 `AUTOJS6_LIBNODE_BASE_URL` 로 이 파일들을 Release 와 같은 이름으로 둔 디렉터리를 지정합니다. `https://`, `http://`, `file:///` 주소를 지원합니다",
   "h3_resource_layout": "리소스 구조",
   "p_resource_layout": "`strings.xml` 은 현지화된 플러그인 설명을 제공합니다; `plugin_instruction.md` 는 호스트에 표시되는 사용 설명을 제공합니다. README 와 CHANGELOG 는 `.python/generate_markdown.py` 가 JSON 소스에서 생성합니다",
   "h3_links": "관련 링크",

@@ -4,5 +4,6 @@
   "created_timestamp": "1783047178",
   "docs_autojs6_url": "https://docs.autojs6.com",
   "nodejs_official_url": "https://github.com/nodejs/node",
+  "libnode_release_url": "https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0",
   "runtime_build_plan_path": "tools/nodejs/runtime-build/README.md"
 }

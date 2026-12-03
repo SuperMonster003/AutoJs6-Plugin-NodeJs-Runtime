@@ -55,13 +55,17 @@
     "主脚本与 Worker 可通过 Node 加载 Android native addon, process.dlopen 与 .node 扩展恢复原生行为, 不设插件自有签名或哈希白名单; native-addon 示例提供三 ABI 的 16 KB 对齐 Node-API 产物和离线 NDK/CMake 构建; 错 ABI 或损坏二进制返回 ERR_DLOPEN_FAILED 等 Node 错误, 设备端不随包提供 NDK 或 Python",
     "Inspector 在宿主显式允许后支持 Debug 和 Release 构建; inspector 与 inspector/promises 保留 Node 原生模块对象, 主脚本和 Worker 可使用 Session, 监听仅绑定 127.0.0.1 且不支持阻塞等待; 未开启时 url() 返回 undefined, 激活和 Session 创建保持关闭",
     "package_manager 的 install/update/remove 支持 npm 包规格, 在工作区调用随包 npm; npm.cli/exec/runScript/pack 使用真实命令行, registry/代理/生命周期选项遵循 npm 与项目 .npmrc, 输出流式回传并保留 npm 错误码; CLI 资产仅在首次调用时准备, 对象请求保留原宿主本地库契约",
-    "Node.js 24 版本线: 插件 1.x (Node.js 24.21.0) 在 `release/1.x` 分支维护, 只接收安全更新, 维护到 2028-04-30 (Node.js 24 停止维护)."
+    "Node.js 24 版本线: 插件 1.x (Node.js 24.21.0) 的源码在 `release/1.x` 分支. 项目已停止维护, 1.x 与 2.x 都不再更新."
   ],
   "h3_release_history": "发行历史",
   "h5_for_more_release_history": "更多发行历史可参阅",
   "h3_build": "构建",
   "text_release_build": "Release 构建",
   "p_build_params": "构建参数来自 `version.properties`, 当前最低 SDK 为 24, 目标 SDK 为 37",
+  "p_build_libnode": "Node.js 运行库 `libnode.so` (每个 ABI 一个) 不在 Git 仓库中, 发布在 GitHub Release [libnode-26.13.0]({{ libnode_release_url }}), 文件名, 大小与 SHA-256 记录在 `app/libnode.lock.json`",
+  "li_build_libnode_auto": "自动下载: 构建原生代码之前, Gradle 任务 `:app:prepareNodeLibraries` 核对 `app/src/main/jniLibs/<abi>/libnode.so`, 文件缺失或 SHA-256 不符时从上述 Release 下载并校验, 校验失败则构建失败; 文件相符时不联网",
+  "li_build_libnode_manual": "手动放置: 无法在构建时联网的环境, 可以先从上述 Release 下载对应 ABI 的文件, 改名为 `libnode.so` 放到 `app/src/main/jniLibs/<abi>/`, 构建时同样会校验",
+  "li_build_libnode_mirror": "其他下载地址: 用 Gradle 属性 `-Pautojs6.libnode.baseUrl=<地址>` 或环境变量 `AUTOJS6_LIBNODE_BASE_URL` 指定存放这些文件的目录, 支持 `https://`, `http://` 与 `file:///` 地址, 文件名与 Release 中的相同",
   "h3_resource_layout": "资源结构",
   "p_resource_layout": "`strings.xml` 提供插件描述本地化; `plugin_instruction.md` 提供宿主侧展示的插件使用说明. README 与 CHANGELOG 由 `.python/generate_markdown.py` 根据 JSON 源文件生成",
   "h3_links": "相关链接",

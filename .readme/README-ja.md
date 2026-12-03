@@ -116,7 +116,7 @@ AutoJs6 プラグインセンターでプラグインをインストールして
 - メインスクリプトと Worker で Android ネイティブアドオンを Node からロード可能; process.dlopen と .node はネイティブ動作となり, 独自の署名やハッシュ許可リストを設けない; native-addon は 3 ABI の 16 KB アラインメント済み Node-API バイナリとオフライン NDK/CMake ビルドを提供; ABI 不一致や破損は ERR_DLOPEN_FAILED などの Node エラーとなり, 端末用 NDK や Python は同梱しない
 - ホストの明示的な許可により Debug と Release ビルドで Inspector を利用可能; inspector と inspector/promises は Node のネイティブモジュールを維持し, メインスクリプトと Worker で Session を使用可能, 待受は 127.0.0.1 のみでブロッキング待機は不可; 未許可時は url() が undefined を返し, 有効化と Session 作成は無効
 - package_manager の install/update/remove が npm パッケージ指定を受け取り, 同梱 npm を作業領域で実行; npm.cli/exec/runScript/pack は実際の CLI を使用し, registry/プロキシ/ライフサイクル設定は npm とプロジェクトの .npmrc に従う, 出力を逐次転送して npm エラーコードを保持; CLI 資産は初回使用時のみ準備し, オブジェクト形式の要求は既存のホストローカルストア契約を維持
-- Node.js 24 系: プラグイン 1.x (Node.js 24.21.0) は `release/1.x` ブランチでセキュリティ更新のみを提供し, 2028-04-30 (Node.js 24 のサポート終了) まで保守します.
+- Node.js 24 系: プラグイン 1.x (Node.js 24.21.0) のソースは `release/1.x` ブランチにあります. プロジェクトはメンテナンスを終了しており, 1.x と 2.x のどちらも今後更新されません.
 
 ******
 
@@ -126,7 +126,7 @@ AutoJs6 プラグインセンターでプラグインをインストールして
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `追加` Node.js と Worker の camera モジュールを AutoJs6 スクリプトと統一 (3-Prism Camera 1.0.0 以降と AutoJs6 6.8.1 以降が必要): レンズの一覧, 撮影, セッションを開いてフレームを 1 枚ずつ解析し, フラッシュ, ズーム, 露出, フォーカスを制御して結果を Promise で返す; 各フレームはコールバックの終了後に自動で回収され, 処理が追いつかない場合は新しいフレームが古いフレームを置き換えて破棄数に数えられる; 新しい camera 能力の宣言だけでよく, フレームと写真に image 能力は不要 (写真は camera.recycle で回収); camera-frames サンプルでフレームごとの解析と撮影を示す
 * `追加` カメラセッションが閉じると close イベントで理由 (script, host, pluginUi, cameraDisconnected, policy, error) を通知; ユーザーが 3-Prism Camera の画面でカメラを引き継いだ (pluginUi) 場合は今回の実行も終了し, AutoJs6 スクリプトと同じ動作
@@ -146,6 +146,7 @@ AutoJs6 プラグインセンターでプラグインをインストールして
 * `改善` images.getScreenCaptureOptions の TypeScript 宣言に shared と participants プロパティを追加 (AutoJs6 6.8.1 以降が必要), この実行が他のスクリプト, 実行, Web ページと画面キャプチャセッションを共有しているかどうかと, セッションの現在の参加者数を示す
 * `改善` AutoJs6 6.8.1 以降で生成したパッケージアプリでは gallery, camera, terminal, installer, plugins.tools, yolo モジュールを使用できず (これらは AutoJs6 でのみ提供), Node.js と Worker は AutoJs6 スクリプトと同じ動作になる: isAvailable は false, terminal.state は 'unavailable', installer.status は {available: false, reason}, installer.authorizer.available と plugins.tools.list / providers は空の配列を返し, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない
 * `改善` AutoJs6 6.8.1 以降で生成したパッケージアプリでは video / audio モジュールは録画 / 録音のみ, files.batchRename は履歴メンバーのみを使用でき (加工と名前変更に必要なプラグインは AutoJs6 でのみ使用), Node.js と Worker は AutoJs6 スクリプトと同じ動作になる: video / audio の isAvailable は false, cancelAll は 0, files.batchRename.isAvailable は false, history は空の配列, deleteHistory は false, clearHistory は 0 を返し, undo は UNDO_UNAVAILABLE で, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない
+* `改善` ソースからのプラグインのビルドに Git LFS が不要になり, Node.js ランタイムライブラリ libnode.so はビルド時に GitHub Release からダウンロードして検証
 
 # v2.1.0
 
@@ -169,7 +170,7 @@ AutoJs6 プラグインセンターでプラグインをインストールして
 
 ###### 2026/10/30
 
-* `ヒント` プラグイン 2.0.0 から Node.js 26 で動作し, Node.js 24 で非推奨だった一部の API (SlowBuffer, fs.rmdir の recursive オプション, fs.F_OK などの定数, assert.CallTracker, node:_stream_wrap など) が削除されたため, これらを使うスクリプトは書き換えが必要; Node.js 24 を使い続けるには 2.x をアンインストールしてから 1.x 版をインストール (セキュリティ更新のみ, 2028-04-30 まで保守)
+* `ヒント` プラグイン 2.0.0 から Node.js 26 で動作し, Node.js 24 で非推奨だった一部の API (SlowBuffer, fs.rmdir の recursive オプション, fs.F_OK などの定数, assert.CallTracker, node:_stream_wrap など) が削除されたため, これらを使うスクリプトは書き換えが必要; Node.js 24 を使い続けるには 2.x をアンインストールしてから 1.x 版をインストール (プロジェクトはメンテナンスを終了しており, 1.x と 2.x のどちらも今後更新されません)
 * `ヒント` V8 の API を直接使ってビルドした native addon (.node) は Node.js 26 向けに再ビルドが必要, Node-API ベースの拡張は影響なし
 * `追加` Node.js 26 組み込みの Temporal グローバルオブジェクトで, 追加ライブラリなしに日付, 時刻, タイムゾーン, 暦を扱える
 * `追加` Node.js/Worker に AutoJs6 スクリプトと同じ app, shell, shizuku モジュールを追加, デュアル (クローン) アプリの起動, アンインストール, 停止を含み, コマンドは Shizuku, root, 通常の shell のうち最初に使えるもので実行され Promise を返す
@@ -205,6 +206,12 @@ Release ビルド:
 ```
 
 ビルドパラメータは `version.properties` から取得されます, 現在の最小 SDK は 24, ターゲット SDK は 37 です.
+
+Node.js ランタイムライブラリ `libnode.so` (ABI ごとに 1 つ) は Git リポジトリに含まれず, GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0) で公開されています. ファイル名, サイズ, SHA-256 は `app/libnode.lock.json` に記録されています.
+
+- 自動ダウンロード: ネイティブコードのビルド前に Gradle タスク `:app:prepareNodeLibraries` が `app/src/main/jniLibs/<abi>/libnode.so` を確認し, ファイルがないか SHA-256 が一致しない場合は上記の Release からダウンロードして検証します. 検証に失敗するとビルドは失敗します. ファイルが一致する場合はネットワークに接続しません.
+- 手動配置: ビルド時にネットワークに接続できない環境では, 上記の Release から各 ABI のファイルをダウンロードし, `libnode.so` に名前を変えて `app/src/main/jniLibs/<abi>/` に置いてください. ビルド時に同じように検証されます.
+- 別のダウンロード元: Gradle プロパティ `-Pautojs6.libnode.baseUrl=<URL>` または環境変数 `AUTOJS6_LIBNODE_BASE_URL` に, これらのファイルを Release と同じファイル名で置いたディレクトリを指定します. `https://`, `http://`, `file:///` のアドレスに対応しています.
 
 ******
 

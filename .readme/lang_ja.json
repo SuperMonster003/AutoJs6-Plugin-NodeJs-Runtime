@@ -55,13 +55,17 @@
     "メインスクリプトと Worker で Android ネイティブアドオンを Node からロード可能; process.dlopen と .node はネイティブ動作となり, 独自の署名やハッシュ許可リストを設けない; native-addon は 3 ABI の 16 KB アラインメント済み Node-API バイナリとオフライン NDK/CMake ビルドを提供; ABI 不一致や破損は ERR_DLOPEN_FAILED などの Node エラーとなり, 端末用 NDK や Python は同梱しない",
     "ホストの明示的な許可により Debug と Release ビルドで Inspector を利用可能; inspector と inspector/promises は Node のネイティブモジュールを維持し, メインスクリプトと Worker で Session を使用可能, 待受は 127.0.0.1 のみでブロッキング待機は不可; 未許可時は url() が undefined を返し, 有効化と Session 作成は無効",
     "package_manager の install/update/remove が npm パッケージ指定を受け取り, 同梱 npm を作業領域で実行; npm.cli/exec/runScript/pack は実際の CLI を使用し, registry/プロキシ/ライフサイクル設定は npm とプロジェクトの .npmrc に従う, 出力を逐次転送して npm エラーコードを保持; CLI 資産は初回使用時のみ準備し, オブジェクト形式の要求は既存のホストローカルストア契約を維持",
-    "Node.js 24 系: プラグイン 1.x (Node.js 24.21.0) は `release/1.x` ブランチでセキュリティ更新のみを提供し, 2028-04-30 (Node.js 24 のサポート終了) まで保守します."
+    "Node.js 24 系: プラグイン 1.x (Node.js 24.21.0) のソースは `release/1.x` ブランチにあります. プロジェクトはメンテナンスを終了しており, 1.x と 2.x のどちらも今後更新されません."
   ],
   "h3_release_history": "リリース履歴",
   "h5_for_more_release_history": "その他のリリース履歴",
   "h3_build": "ビルド",
   "text_release_build": "Release ビルド",
   "p_build_params": "ビルドパラメータは `version.properties` から取得されます, 現在の最小 SDK は 24, ターゲット SDK は 37 です",
+  "p_build_libnode": "Node.js ランタイムライブラリ `libnode.so` (ABI ごとに 1 つ) は Git リポジトリに含まれず, GitHub Release [libnode-26.13.0]({{ libnode_release_url }}) で公開されています. ファイル名, サイズ, SHA-256 は `app/libnode.lock.json` に記録されています",
+  "li_build_libnode_auto": "自動ダウンロード: ネイティブコードのビルド前に Gradle タスク `:app:prepareNodeLibraries` が `app/src/main/jniLibs/<abi>/libnode.so` を確認し, ファイルがないか SHA-256 が一致しない場合は上記の Release からダウンロードして検証します. 検証に失敗するとビルドは失敗します. ファイルが一致する場合はネットワークに接続しません",
+  "li_build_libnode_manual": "手動配置: ビルド時にネットワークに接続できない環境では, 上記の Release から各 ABI のファイルをダウンロードし, `libnode.so` に名前を変えて `app/src/main/jniLibs/<abi>/` に置いてください. ビルド時に同じように検証されます",
+  "li_build_libnode_mirror": "別のダウンロード元: Gradle プロパティ `-Pautojs6.libnode.baseUrl=<URL>` または環境変数 `AUTOJS6_LIBNODE_BASE_URL` に, これらのファイルを Release と同じファイル名で置いたディレクトリを指定します. `https://`, `http://`, `file:///` のアドレスに対応しています",
   "h3_resource_layout": "リソース構成",
   "p_resource_layout": "`strings.xml` はローカライズされたプラグイン説明を提供します; `plugin_instruction.md` はホストに表示される使用説明を提供します. README と CHANGELOG は `.python/generate_markdown.py` により JSON ソースから生成されます",
   "h3_links": "関連リンク",

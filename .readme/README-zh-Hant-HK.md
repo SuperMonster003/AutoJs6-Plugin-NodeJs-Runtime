@@ -116,7 +116,7 @@ console.log("AutoJs6 Node.js runtime");
 - 主腳本與 Worker 可透過 Node 載入 Android native addon, process.dlopen 與 .node 副檔名恢復原生行為, 不設外掛自有簽章或雜湊允許清單; native-addon 範例提供三 ABI 的 16 KB 對齊 Node-API 產物和離線 NDK/CMake 建置; 錯誤 ABI 或損壞二進位檔回傳 ERR_DLOPEN_FAILED 等 Node 錯誤, 裝置端不隨附 NDK 或 Python
 - Inspector 在宿主明確允許後支援 Debug 和 Release 建置; inspector 與 inspector/promises 保留 Node 原生模組物件, 主腳本和 Worker 可使用 Session, 監聽僅綁定 127.0.0.1 且不支援阻塞等待; 未開啟時 url() 回傳 undefined, 啟用和 Session 建立保持關閉
 - package_manager 的 install/update/remove 支援 npm 套件規格, 在工作區呼叫隨附 npm; npm.cli/exec/runScript/pack 使用真實命令列, registry/代理/生命週期選項遵循 npm 與專案 .npmrc, 輸出串流回傳並保留 npm 錯誤碼; CLI 資產僅在首次呼叫時準備, 物件請求保留原宿主本機庫契約
-- Node.js 24 版本線: 插件 1.x (Node.js 24.21.0) 在 `release/1.x` 分支維護, 只接收安全更新, 維護至 2028-04-30 (Node.js 24 停止維護).
+- Node.js 24 版本線: 插件 1.x (Node.js 24.21.0) 的源碼在 `release/1.x` 分支. 項目已停止維護, 1.x 與 2.x 都不再更新.
 
 ******
 
@@ -126,7 +126,7 @@ console.log("AutoJs6 Node.js runtime");
 
 # v2.2.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `新增` Node.js 與 Worker 的 camera 模塊與 AutoJs6 腳本一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 打開會話後逐幀分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每一幀在回呼結束後自動回收, 處理不及時新幀替換舊幀並計入丟幀數; 只需聲明新增的 camera 能力, 幀與相片都不需要 image 能力 (相片用 camera.recycle 回收); camera-frames 範例示範逐幀分析與拍照
 * `新增` 相機會話關閉時 close 事件給出原因 (script, host, pluginUi, cameraDisconnected, policy, error); 用戶在 3-Prism Camera 的界面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 腳本相同
@@ -146,6 +146,7 @@ console.log("AutoJs6 Node.js runtime");
 * `優化` images.getScreenCaptureOptions 的 TypeScript 聲明增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他腳本, 執行或網頁共用屏幕捕獲會話, 以及會話當前的參與者數
 * `優化` 在 AutoJs6 6.8.1 或以上生成的打包應用中, gallery, camera, terminal, installer, plugins.tools 與 yolo 模組不可用 (這些模組只在 AutoJs6 中提供), Node.js 與 Worker 的行為與 AutoJs6 腳本一致: isAvailable 返回 false, terminal.state 返回 'unavailable', installer.status 返回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 返回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應插件無關
 * `優化` 在 AutoJs6 6.8.1 或以上生成的打包應用中, video / audio 模組只能錄製, files.batchRename 只保留歷史成員 (加工與改名需要的插件只在 AutoJs6 中使用), Node.js 與 Worker 的行為與 AutoJs6 腳本一致: video / audio 的 isAvailable 返回 false, cancelAll 返回 0, files.batchRename.isAvailable 返回 false, history 返回空陣列, deleteHistory 返回 false, clearHistory 返回 0, undo 以 UNDO_UNAVAILABLE 拒絕, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應插件無關
+* `優化` 從源碼建置插件不再需要 Git LFS, Node.js 執行時程式庫 libnode.so 會在建置時從 GitHub Release 下載並校驗
 
 # v2.1.0
 
@@ -169,7 +170,7 @@ console.log("AutoJs6 Node.js runtime");
 
 ###### 2026/10/30
 
-* `提示` 插件 2.0.0 起使用 Node.js 26, 移除了 Node.js 24 中已棄用的部分介面 (例如 SlowBuffer, fs.rmdir 的 recursive 選項, fs.F_OK 等常數, assert.CallTracker 和 node:_stream_wrap), 依賴它們的指令碼需要改寫; 需要繼續使用 Node.js 24 時可以解除安裝 2.x 後安裝 1.x 版本 (只接收安全更新, 維護至 2028-04-30)
+* `提示` 插件 2.0.0 起使用 Node.js 26, 移除了 Node.js 24 中已棄用的部分介面 (例如 SlowBuffer, fs.rmdir 的 recursive 選項, fs.F_OK 等常數, assert.CallTracker 和 node:_stream_wrap), 依賴它們的指令碼需要改寫; 需要繼續使用 Node.js 24 時可以解除安裝 2.x 後安裝 1.x 版本 (項目已停止維護, 1.x 與 2.x 都不再更新)
 * `提示` 直接呼叫 V8 介面編譯的 native addon (.node) 需要針對 Node.js 26 重新編譯, 基於 Node-API 的擴充不受影響
 * `新增` Node.js 26 內建的 Temporal 全域物件, 可直接處理日期, 時間, 時區與曆法, 不需要額外安裝程式庫
 * `新增` Node.js 與 Worker 的 app, shell 和 shizuku 模組與 AutoJs6 指令碼一致, 包括分身應用程式的啟動, 解除安裝與停止, 指令按 Shizuku, root, 一般 shell 的順序選擇可用的方式執行, 結果以 Promise 傳回
@@ -205,6 +206,12 @@ Release 構建:
 ```
 
 構建參數來自 `version.properties`, 目前最低 SDK 為 24, 目標 SDK 為 37.
+
+Node.js 運行庫 `libnode.so` (每個 ABI 一個) 不在 Git 倉庫中, 發佈在 GitHub Release [libnode-26.13.0](https://github.com/SuperMonster003/AutoJs6-Plugin-NodeJs-Runtime/releases/tag/libnode-26.13.0), 檔案名稱, 大小與 SHA-256 記錄在 `app/libnode.lock.json`.
+
+- 自動下載: 構建原生代碼之前, Gradle 任務 `:app:prepareNodeLibraries` 核對 `app/src/main/jniLibs/<abi>/libnode.so`, 檔案缺失或 SHA-256 不符時從上述 Release 下載並校驗, 校驗失敗則構建失敗; 檔案相符時不需要連接網絡.
+- 手動放置: 構建時無法連接網絡的環境, 可以先從上述 Release 下載對應 ABI 的檔案, 改名為 `libnode.so` 放到 `app/src/main/jniLibs/<abi>/`, 構建時同樣會校驗.
+- 其他下載地址: 用 Gradle 屬性 `-Pautojs6.libnode.baseUrl=<地址>` 或環境變數 `AUTOJS6_LIBNODE_BASE_URL` 指定存放這些檔案的目錄, 支援 `https://`, `http://` 與 `file:///` 地址, 檔案名稱與 Release 中的相同.
 
 ******
 
