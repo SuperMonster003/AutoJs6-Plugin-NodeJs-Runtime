@@ -6,7 +6,7 @@
 
 # v2.2.0
 
-###### 2026/12/03
+###### 2026/12/05
 
 * `Nuevo` El módulo camera de Node.js y Worker coincide con los scripts AutoJs6 (requiere 3-Prism Camera 1.0.0 o posterior y AutoJs6 6.8.1 o posterior): lista las lentes, toma fotos y abre una sesión para analizar fotogramas uno a uno y controlar el flash, el zoom, la exposición y el enfoque, con resultados como Promise; cada fotograma se recicla automáticamente al terminar su callback, y cuando un script se retrasa, los fotogramas nuevos reemplazan a los anteriores y se cuentan como descartados; solo hay que declarar la nueva capacidad camera: los fotogramas y las fotos no requieren la capacidad image (las fotos se reciclan con camera.recycle); el ejemplo camera-frames demuestra el análisis fotograma a fotograma y la toma de fotos
 * `Nuevo` Al cerrarse una sesión de cámara, el evento close indica el motivo (script, host, pluginUi, cameraDisconnected, policy, error); cuando el usuario toma el control de la cámara en la interfaz de 3-Prism Camera (pluginUi), la ejecución actual termina, igual que en los scripts AutoJs6

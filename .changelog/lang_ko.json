@@ -6,7 +6,7 @@
   "changelog_label_dependency": "의존성",
   "$data": {
     "v2.2.0": {
-      "released_date": "2026/12/03",
+      "released_date": "2026/12/05",
       "feature": [
         "Node.js 및 Worker의 camera 모듈이 AutoJs6 스크립트와 일치 (3-Prism Camera 1.0.0 이상 및 AutoJs6 6.8.1 이상 필요): 렌즈 목록, 사진 촬영, 세션을 열어 프레임을 하나씩 분석하고 플래시, 줌, 노출 및 초점을 제어하며 결과는 Promise로 반환; 각 프레임은 콜백이 끝나면 자동으로 회수되고, 처리가 밀리면 새 프레임이 이전 프레임을 대체하며 버린 프레임 수에 집계됨; 새 camera 기능만 선언하면 되며 프레임과 사진에는 image 기능이 필요 없음 (사진은 camera.recycle로 회수); camera-frames 예제로 프레임별 분석과 사진 촬영을 제공",
         "카메라 세션이 닫히면 close 이벤트가 이유 (script, host, pluginUi, cameraDisconnected, policy, error)를 알림; 사용자가 3-Prism Camera 화면에서 카메라를 넘겨받으면 (pluginUi) 이번 실행도 함께 종료되며 AutoJs6 스크립트와 동일",
